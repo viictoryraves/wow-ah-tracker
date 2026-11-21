@@ -867,8 +867,8 @@ func TestCandidatesCanBeLimitedToTheItemsGiven(t *testing.T) {
 	}
 }
 
-// turnoverMarket: item 1 holds about 100 units and 30 of them left in each of 4 hours; item 2 holds 1000 and 10 left.
-func turnoverMarket(t *testing.T) *Store {
+// soldMarket: 30 units of item 1 and 10 of item 2 left in each of 4 hours; item 3 had none leave.
+func soldMarket(t *testing.T) *Store {
 	t.Helper()
 	s := newStore(t)
 	for h := 4; h >= 1; h-- {
@@ -881,29 +881,29 @@ func turnoverMarket(t *testing.T) *Store {
 	return s
 }
 
-func TestTurnoverIsTheUnitsThatLeftADayComparedWithTheStock(t *testing.T) {
-	s := turnoverMarket(t)
-	got, err := s.Turnover(110, t0.Add(-24*time.Hour))
+func TestSoldPerDayIsTheUnitsThatLeftEachDay(t *testing.T) {
+	s := soldMarket(t)
+	got, err := s.SoldPerDay(110, t0.Add(-24*time.Hour))
 	must(t, err)
-	// item 1: 30 units an hour = 720 a day, out of an average stock of 100: 7.2 times the stock a day
-	// item 2: 10 an hour = 240 a day out of 1000: 0.24. Only the cautious (low) count is used: the high one includes expiry.
-	if len(got) != 2 || !(got[1] > 7.19 && got[1] < 7.21) || !(got[2] > 0.239 && got[2] < 0.241) {
-		t.Fatalf("turnover = %v, want item 1 at 7.2 and item 2 at 0.24, and none for item 3 (nothing left)", got)
+	// item 1: 30 units an hour = 720 a day; item 2: 10 an hour = 240 a day. Only the cautious (low) count is
+	// used: the high one includes listings that expired.
+	if len(got) != 2 || !(got[1] > 719.9 && got[1] < 720.1) || !(got[2] > 239.9 && got[2] < 240.1) {
+		t.Fatalf("sold per day = %v, want item 1 at 720 and item 2 at 240, and none for item 3 (nothing left)", got)
 	}
 }
 
-func TestTurnoverLeavesOutSalesBeforeTheWindowAndOtherHouses(t *testing.T) {
-	s := turnoverMarket(t)
+func TestSoldPerDayLeavesOutSalesBeforeTheWindowAndOtherHouses(t *testing.T) {
+	s := soldMarket(t)
 	must(t, s.SaveFlows(110, t0.Add(-100*time.Hour), []poller.ItemFlow{{ItemID: 2, SoldLow: 99999, SoldHigh: 99999}}))
 	must(t, s.SaveFlows(113, t0.Add(-time.Hour), []poller.ItemFlow{{ItemID: 2, SoldLow: 99999, SoldHigh: 99999}}))
-	got, _ := s.Turnover(110, t0.Add(-24*time.Hour))
-	if got[2] > 0.25 {
-		t.Errorf("item 2 turnover = %v, want 0.24: only this house's flows in the window count", got[2])
+	got, _ := s.SoldPerDay(110, t0.Add(-24*time.Hour))
+	if got[2] > 250 {
+		t.Errorf("item 2 sold per day = %v, want 240: only this house's flows in the window count", got[2])
 	}
 }
 
-func TestWithoutMeasuredSalesThereIsNoTurnover(t *testing.T) {
-	got, err := newStore(t).Turnover(110, t0)
+func TestWithoutMeasuredSalesNothingSoldPerDay(t *testing.T) {
+	got, err := newStore(t).SoldPerDay(110, t0)
 	must(t, err)
 	if len(got) != 0 {
 		t.Errorf("got %v, want none", got)

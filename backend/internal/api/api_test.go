@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -724,7 +725,8 @@ func TestAnUnknownDirectionIsRejected(t *testing.T) {
 // --- the investment plan ---
 
 // flipMarket has item 7 on sale in house 110 at a lowest price far below its usual one, with a deep cheap tier and
-// brisk sales at that usual price: twelve hourly snapshots with a median of 3000, and units leaving between them at 3000.
+// brisk sales at that usual price: twelve hourly snapshots with a median of 3000, and 500 units an hour (more than
+// 10,000 a day: high demand) leaving between them at 3000.
 func flipMarket(t *testing.T) (http.Handler, *store.Store) {
 	return flipMarketSellingAt(t, 3000)
 }
@@ -739,7 +741,7 @@ func flipMarketSellingAt(t *testing.T, sold int64) (http.Handler, *store.Store) 
 	for i := 11; i >= 0; i-- {
 		ts := now.Add(-time.Duration(i) * time.Hour)
 		save(t, st, 110, ts, poller.ItemStats{ItemID: 7, Min: 1000, Median: 3000, Avg: 3000, Quantity: 150, CheapQty: 100, CheapAvg: 1010, Variants: 1})
-		st.SaveFlows(110, ts, []poller.ItemFlow{{ItemID: 7, SoldLow: 5, SoldHigh: 8, Sales: 3, SoldValueLow: 5 * sold}})
+		st.SaveFlows(110, ts, []poller.ItemFlow{{ItemID: 7, SoldLow: 500, SoldHigh: 800, Sales: 3, SoldValueLow: 500 * sold}})
 	}
 	return h, st
 }
@@ -800,7 +802,7 @@ func TestThePlanUsesTheBlackwaterCutThere(t *testing.T) {
 	for i := 11; i >= 0; i-- {
 		ts := now.Add(-time.Duration(i) * time.Hour)
 		save(t, st, 116, ts, poller.ItemStats{ItemID: 7, Min: 1000, Median: 3000, Avg: 3000, Quantity: 150, CheapQty: 100, CheapAvg: 1010, Variants: 1})
-		st.SaveFlows(116, ts, []poller.ItemFlow{{ItemID: 7, SoldLow: 5, SoldHigh: 8, Sales: 3, SoldValueLow: 5 * 3000}})
+		st.SaveFlows(116, ts, []poller.ItemFlow{{ItemID: 7, SoldLow: 500, SoldHigh: 800, Sales: 3, SoldValueLow: 500 * 3000}})
 	}
 	var got planBody
 	json.Unmarshal(get(t, h, "/api/plan?realm=116&budget=10000000").Body.Bytes(), &got)
@@ -871,7 +873,7 @@ func TestThePlanNeedsToHaveSeenUnitsLeaveTheMarket(t *testing.T) {
 		ts := now.Add(-time.Duration(i) * time.Hour)
 		save(t, st, 110, ts, poller.ItemStats{ItemID: 7, Min: 1000, Median: 3000, Avg: 3000, Quantity: 150, CheapQty: 100, CheapAvg: 1010, Variants: 1})
 		// flows measured before their value was recorded: units left, but at no known price
-		st.SaveFlows(110, ts, []poller.ItemFlow{{ItemID: 7, SoldLow: 5, SoldHigh: 8, Sales: 3}})
+		st.SaveFlows(110, ts, []poller.ItemFlow{{ItemID: 7, SoldLow: 500, SoldHigh: 800, Sales: 3}})
 	}
 	var got planBody
 	json.Unmarshal(get(t, h, "/api/plan?realm=110&budget=10000000").Body.Bytes(), &got)
@@ -880,8 +882,7 @@ func TestThePlanNeedsToHaveSeenUnitsLeaveTheMarket(t *testing.T) {
 	}
 }
 
-// stockOf is flipMarket with item 7 listing the given number of units: the same sales then make it sell a
-// bigger or smaller share of its stock a day.
+// stockOf is flipMarket with item 7 listing the given number of units.
 func stockOf(t *testing.T, listed int) http.Handler {
 	t.Helper()
 	h, st := setup(t)
@@ -890,13 +891,14 @@ func stockOf(t *testing.T, listed int) http.Handler {
 	for i := 11; i >= 0; i-- {
 		ts := now.Add(-time.Duration(i) * time.Hour)
 		save(t, st, 110, ts, poller.ItemStats{ItemID: 7, Min: 1000, Median: 3000, Avg: 3000, Quantity: listed, CheapQty: 100, CheapAvg: 1010, Variants: 1})
-		st.SaveFlows(110, ts, []poller.ItemFlow{{ItemID: 7, SoldLow: 5, SoldHigh: 8, Sales: 3, SoldValueLow: 5 * 3000}})
+		st.SaveFlows(110, ts, []poller.ItemFlow{{ItemID: 7, SoldLow: 500, SoldHigh: 800, Sales: 3, SoldValueLow: 500 * 3000}})
 	}
 	return h
 }
 
 // busyMarket lists items 21 to 28 in house 110, every one an equally good flip (bought near 1000, sold at 3000), that
-// differ only in how fast they sell: item 20+k has 10*k units leave the market each hour, out of the same stock.
+// differ only in how fast they sell: item 20+k has 150*k units leave the market each hour (3,600*k a day, so
+// items 23 and up sell more than 10,000 a day and items 21 and 22 do not).
 func busyMarket(t *testing.T) http.Handler {
 	t.Helper()
 	h, st := setup(t)
@@ -907,7 +909,7 @@ func busyMarket(t *testing.T) http.Handler {
 		for i := 11; i >= 0; i-- {
 			ts := now.Add(-time.Duration(i) * time.Hour)
 			save(t, st, 110, ts, poller.ItemStats{ItemID: id, Min: 1000, Median: 3000, Avg: 3000, Quantity: 150, CheapQty: 100, CheapAvg: 1010, Variants: 1})
-			st.SaveFlows(110, ts, []poller.ItemFlow{{ItemID: id, SoldLow: 10 * k, SoldHigh: 12 * k, Sales: 3, SoldValueLow: int64(10*k) * 3000}})
+			st.SaveFlows(110, ts, []poller.ItemFlow{{ItemID: id, SoldLow: 150 * k, SoldHigh: 180 * k, Sales: 3, SoldValueLow: int64(150*k) * 3000}})
 		}
 	}
 	return h
@@ -927,15 +929,16 @@ func pickedIDs(t *testing.T, h http.Handler) []int {
 	return ids
 }
 
-func TestThePlanOnlyConsidersTheMostTradedQuarterOfTheMarket(t *testing.T) {
-	// eight items, all equally profitable: a quarter of them is the two that turn their stock over the most
+func TestThePlanOnlyConsidersItemsSellingMoreThanTenThousandUnitsADay(t *testing.T) {
+	// eight equally profitable items selling 3,600 to 28,800 a day: only those over 10,000 are in high demand
 	ids := pickedIDs(t, busyMarket(t))
-	if len(ids) != 2 || ids[0] != 27 || ids[1] != 28 {
-		t.Fatalf("picked %v, want only 27 and 28, the two most traded", ids)
+	want := []int{23, 24, 25, 26, 27, 28}
+	if !reflect.DeepEqual(ids, want) {
+		t.Fatalf("picked %v, want %v (items 21 and 22 sell 3,600 and 7,200 a day)", ids, want)
 	}
 }
 
-func TestAMuchBetterFlipIsNotPlannedIfItIsNotAmongTheMostTraded(t *testing.T) {
+func TestAMuchBetterFlipIsNotPlannedIfFewerThanTenThousandUnitsSellADay(t *testing.T) {
 	h, st := setup(t)
 	now := time.Now().Truncate(time.Second)
 	for k := 1; k <= 8; k++ {
@@ -948,21 +951,48 @@ func TestAMuchBetterFlipIsNotPlannedIfItIsNotAmongTheMostTraded(t *testing.T) {
 		for i := 11; i >= 0; i-- {
 			ts := now.Add(-time.Duration(i) * time.Hour)
 			save(t, st, 110, ts, poller.ItemStats{ItemID: id, Min: 1000, Median: median, Avg: median, Quantity: 150, CheapQty: 100, CheapAvg: cheap, Variants: 1})
-			st.SaveFlows(110, ts, []poller.ItemFlow{{ItemID: id, SoldLow: 10 * k, SoldHigh: 12 * k, Sales: 3, SoldValueLow: int64(10*k) * median}})
+			st.SaveFlows(110, ts, []poller.ItemFlow{{ItemID: id, SoldLow: 150 * k, SoldHigh: 180 * k, Sales: 3, SoldValueLow: int64(150*k) * median}})
 		}
 	}
-	for _, id := range pickedIDs(t, h) {
+	ids := pickedIDs(t, h)
+	if len(ids) == 0 {
+		t.Fatal("picked nothing: the items that do sell more than 10,000 a day should be planned")
+	}
+	for _, id := range ids {
 		if id == 21 {
-			t.Fatal("picked item 21, the least traded: however good the flip, nobody is buying")
+			t.Fatal("picked item 21, which sells 3,600 a day: however good the flip, too few are buying")
 		}
+	}
+}
+
+func TestSlowItemsCannotCrowdAnItemInHighDemandOutOfTheShortlist(t *testing.T) {
+	h, st := setup(t)
+	now := time.Now().Truncate(time.Second)
+	// more slow items than the plan studies, each a far better flip than the one item that sells 10,000+ a day
+	for id := 100; id < 100+planCandidates+5; id++ {
+		st.SaveItem(id, "Slow "+strconv.Itoa(id), "", 13)
+		for i := 11; i >= 0; i-- {
+			ts := now.Add(-time.Duration(i) * time.Hour)
+			save(t, st, 110, ts, poller.ItemStats{ItemID: id, Min: 1000, Median: 30000, Avg: 30000, Quantity: 150, CheapQty: 100, CheapAvg: 1010, Variants: 1})
+			st.SaveFlows(110, ts, []poller.ItemFlow{{ItemID: id, SoldLow: 50, SoldHigh: 60, Sales: 3, SoldValueLow: 50 * 30000}})
+		}
+	}
+	st.SaveItem(7, "Busy", "", 13)
+	for i := 11; i >= 0; i-- {
+		ts := now.Add(-time.Duration(i) * time.Hour)
+		save(t, st, 110, ts, poller.ItemStats{ItemID: 7, Min: 1000, Median: 3000, Avg: 3000, Quantity: 150, CheapQty: 100, CheapAvg: 1010, Variants: 1})
+		st.SaveFlows(110, ts, []poller.ItemFlow{{ItemID: 7, SoldLow: 600, SoldHigh: 700, Sales: 3, SoldValueLow: 600 * 3000}})
+	}
+	if ids := pickedIDs(t, h); !reflect.DeepEqual(ids, []int{7}) {
+		t.Fatalf("picked %v, want only item 7: the slow items sell under 10,000 a day", ids)
 	}
 }
 
 func TestAPickSaysHowManyUnitsSellADay(t *testing.T) {
 	var got planBody
 	json.Unmarshal(get(t, stockOf(t, 150), "/api/plan?realm=110&budget=10000000").Body.Bytes(), &got)
-	if len(got.Picks) != 1 || got.Picks[0].SoldPerDay < 100 || got.Picks[0].SoldPerDay > 160 {
-		t.Errorf("picks = %+v, want about 131 units a day (the cautious estimate)", got.Picks)
+	if len(got.Picks) != 1 || got.Picks[0].SoldPerDay < 12000 || got.Picks[0].SoldPerDay > 14000 {
+		t.Errorf("picks = %+v, want about 13,000 units a day (the cautious estimate)", got.Picks)
 	}
 }
 
@@ -974,7 +1004,7 @@ func TestThePlanLeavesOutGearThatComesInManyVariants(t *testing.T) {
 		ts := now.Add(-time.Duration(i) * time.Hour)
 		// the lowest price and the typical price are those of different suffixes: it looks like a huge flip but is not one
 		save(t, st, 110, ts, poller.ItemStats{ItemID: 7, Min: 240, Median: 3115, Avg: 3115, Quantity: 40, CheapQty: 3, CheapAvg: 250, Variants: 20})
-		st.SaveFlows(110, ts, []poller.ItemFlow{{ItemID: 7, SoldLow: 5, SoldHigh: 8, Sales: 3, SoldValueLow: 5 * 3115}})
+		st.SaveFlows(110, ts, []poller.ItemFlow{{ItemID: 7, SoldLow: 500, SoldHigh: 800, Sales: 3, SoldValueLow: 500 * 3115}})
 	}
 	var got planBody
 	json.Unmarshal(get(t, h, "/api/plan?realm=110&budget=10000000").Body.Bytes(), &got)

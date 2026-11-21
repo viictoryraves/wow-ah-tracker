@@ -180,26 +180,26 @@ Lists are never `null` (empty array), unknown markets are 400, and errors are pl
 
 ### 5.5b `invest`: the investment plan (FR-9.*)
 
-`/api/plan` first asks `Store.Turnover(house, 7 days)` for every item with measured sales: `sum(sold_low) x 24 / hours
-/ average stock` (hours = distinct flow moments; only the cautious count, which leaves out expiry) and keeps the top
-`invest.TopTradedShare` (25%, ties kept, at least one item) with `invest.MostTraded`. `store.InvestmentCandidates`
+`/api/plan` first asks `Store.SoldPerDay(house, 7 days)` for every item with measured sales: `sum(sold_low) x 24 / hours`
+(hours = distinct flow moments; only the cautious count, which leaves out expiry) and keeps the items for which
+`invest.HighDemand` holds: **more than `invest.MinSoldPerDay` (10,000) units a day**. `store.InvestmentCandidates`
 then lists, among those items only, the named items in the latest snapshot with a cheap tier whose `cheap_avg` is below
 the median net of the cut and **whose listings are all one variant** (`snapshots.variants = 1`), best
 `(median x (1-cut) - cheap_avg) x cheap_qty` first, 200 of them. The filters are in the shortlist, not only in `Make`, so
 unfit items cannot crowd the others out.
 
-Why relative: by the item window's absolute test (30% of the stock a day) 94% of items are high demand, and the
-cautious estimate still says the median item sells its stock 1.27 times a day. Matching vanished listings to new ones to
-remove relists was tried against two real consecutive snapshots and rejected: pairs inside -20%..0% of the old price
-were 46.7% against 41.8% for reshuffled prices, so a relist cannot be told from another seller's similar listing. Why
+Why an absolute figure: high demand is defined as selling more than 10,000 units a day. It is measured with the cautious
+count because the high one includes listings that expired; even so cancel-and-relist can still count as selling (a
+relist cannot be told from another seller's similar listing: pairs inside -20%..0% of the old price were 46.7% against
+41.8% for reshuffled prices in two real consecutive snapshots), so the figure is an upper-leaning estimate. Why
 variants: `blizzard.Auction.Variant` is built from `bonus_lists` and `modifiers` (context ignored); `Reduce` counts
 distinct ones per item (`ItemStats.Variants`); 53% of the live regular items (3,002) have several.
 `/api/plan` then reads each one's history (market value = median of the hourly medians, as in the insights), demand
 (`ComputeDemand`) and `Store.SalePrice` (units-weighted `sold_value_low / sold_low` over 7 days, flows without a
 value left out) and calls the pure `invest.Make(budget, cut, candidates)`:
 
-- **High demand only:** `/api/plan` sets `Candidate.HighDemand` from membership of the most traded set and `Make`
-  skips everything else.
+- **High demand only:** `Make` skips every candidate whose `SoldPerDayLow` (the item's own measurement, the figure
+  shown in the table) is not above `MinSoldPerDay`; the shortlist uses the same rule on `Store.SoldPerDay`.
 - **Sell price** = `min(SalePrice, MarketValue)`; **net** = `floor(sell x (1 - cut))`; **return** = `(net - buy) / buy`.
   Skipped: no tier, no sale price, fewer than `MinSoldUnits` (5) units seen leaving, fewer than `MinHistory` (6)
   snapshots, fewer than `MinObservedHours` (3) of sales, or a return under `MinReturnPct` (5%).

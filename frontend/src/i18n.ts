@@ -117,7 +117,7 @@ const en = {
   // investment planner
   planTitle: 'Investment planner',
   planIntro:
-    'Enter the gold, silver and copper you want to invest and see the ten best items in high demand to buy and sell again, after the auction house cut.',
+    'Enter the gold, silver and copper you want to invest and see the ten best items in high demand (more than 10,000 units sold a day) to buy and sell again, after the auction house cut.',
   planBudget: 'Amount to invest',
   planGold: 'Gold',
   planSilver: 'Silver',
@@ -129,7 +129,7 @@ const en = {
   planLoading: 'Looking for the best buys…',
   planNone: 'Nothing is worth buying with this budget right now.',
   planNoneWhy:
-    'The planner only looks at items in high demand and needs several hours of price history and measured sales, so try again later or with another budget.',
+    'The planner only looks at items that sell more than 10,000 units a day and needs several hours of price history and measured sales, so try again later or with another budget.',
   planColBuy: 'Buy at',
   planColSell: 'Sell at',
   planColUnits: 'Units',
@@ -145,7 +145,7 @@ const en = {
   riskHigh: 'High',
   planDays: 'About {days} days to sell',
   planNote:
-    'Estimates from past prices, not financial advice. Prices change while you buy and while you wait to sell, so check the price in the game before buying a lot. Deposits are not counted (they come back if the auction sells). Risk is how often the market paid less than you need to break even after the cut, plus how long selling takes. Only the most traded items are considered, and items sold in several variants (random suffixes) are left out because their prices are not comparable. The plan buys no more than the market can take, so a large budget may be left over.',
+    'Estimates from past prices, not financial advice. Prices change while you buy and while you wait to sell, so check the price in the game before buying a lot. Deposits are not counted (they come back if the auction sells). Risk is how often the market paid less than you need to break even after the cut, plus how long selling takes. Only items that sell more than 10,000 units a day are considered, and items sold in several variants (random suffixes) are left out because their prices are not comparable. The plan buys no more than the market can take, so a large budget may be left over.',
   // chart
   noHistory: 'No price history yet.',
   chartFigure: 'Price history. Use the left and right arrow keys to read each snapshot.',
@@ -272,7 +272,7 @@ const es: Record<Key, string> = {
     'Basado en {count}. Estadísticas a partir de precios pasados, no asesoramiento financiero. Los márgenes anteriores no incluyen los depósitos.',
   planTitle: 'Planificador de inversión',
   planIntro:
-    'Indica el oro, la plata y el cobre que quieres invertir y mira los diez mejores objetos de alta demanda para comprar y volver a vender, descontada la comisión de la casa de subastas.',
+    'Indica el oro, la plata y el cobre que quieres invertir y mira los diez mejores objetos de alta demanda (más de 10.000 unidades vendidas al día) para comprar y volver a vender, descontada la comisión de la casa de subastas.',
   planBudget: 'Cantidad a invertir',
   planGold: 'Oro',
   planSilver: 'Plata',
@@ -284,7 +284,7 @@ const es: Record<Key, string> = {
   planLoading: 'Buscando las mejores compras…',
   planNone: 'Ahora mismo no merece la pena comprar nada con este presupuesto.',
   planNoneWhy:
-    'El planificador solo mira objetos de alta demanda y necesita varias horas de historial de precios y ventas medidas, así que vuelve a intentarlo más tarde o con otro presupuesto.',
+    'El planificador solo mira objetos que venden más de 10.000 unidades al día y necesita varias horas de historial de precios y ventas medidas, así que vuelve a intentarlo más tarde o con otro presupuesto.',
   planColBuy: 'Comprar a',
   planColSell: 'Vender a',
   planColUnits: 'Unidades',
@@ -300,7 +300,7 @@ const es: Record<Key, string> = {
   riskHigh: 'Alto',
   planDays: 'Unos {days} días para venderlo',
   planNote:
-    'Son estimaciones a partir de precios pasados, no asesoramiento financiero. Los precios cambian mientras compras y mientras esperas para vender, así que comprueba el precio en el juego antes de comprar mucho. No se cuentan los depósitos (se devuelven si la subasta se vende). El riesgo es cuántas veces el mercado pagó menos de lo que necesitas para no perder tras la comisión, más lo que tarda en venderse. Solo se consideran los objetos más negociados, y se dejan fuera los que se venden en varias variantes (sufijos aleatorios) porque sus precios no son comparables. El plan no compra más de lo que el mercado puede absorber, así que puede sobrar parte de un presupuesto grande.',
+    'Son estimaciones a partir de precios pasados, no asesoramiento financiero. Los precios cambian mientras compras y mientras esperas para vender, así que comprueba el precio en el juego antes de comprar mucho. No se cuentan los depósitos (se devuelven si la subasta se vende). El riesgo es cuántas veces el mercado pagó menos de lo que necesitas para no perder tras la comisión, más lo que tarda en venderse. Solo se consideran los objetos que venden más de 10.000 unidades al día, y se dejan fuera los que se venden en varias variantes (sufijos aleatorios) porque sus precios no son comparables. El plan no compra más de lo que el mercado puede absorber, así que puede sobrar parte de un presupuesto grande.',
   noHistory: 'Aún no hay historial de precios.',
   chartFigure: 'Historial de precios. Usa las flechas izquierda y derecha para leer cada captura.',
   chartTitle: 'Historial de precios',

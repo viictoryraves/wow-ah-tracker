@@ -50,18 +50,17 @@ const (
 )
 
 type server struct {
-	topTraded float64 // the share of the market that counts as high demand
-	st        *store.Store
-	realms    []Realm
-	maxDays   int
-	rules     Rules
+	st      *store.Store
+	realms  []Realm
+	maxDays int
+	rules   Rules
 }
 
 // Handler serves /api/realms (houses with data only), /api/items?q=&realm=&category=, /api/categories?realm=, /api/items/{id}/history?realm=&days=
 // and /api/items/{id}/insights?realm=. The first realm is the default; history
 // defaults to 7 days, insights to maxDays; both are capped at maxDays.
 func Handler(st *store.Store, realms []Realm, maxDays int, rules Rules) http.Handler {
-	s := &server{st: st, realms: realms, maxDays: maxDays, rules: rules, topTraded: invest.TopTradedShare}
+	s := &server{st: st, realms: realms, maxDays: maxDays, rules: rules}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/realms", s.listRealms)
 	mux.HandleFunc("/api/items", s.searchItems)
@@ -408,7 +407,7 @@ type planResponse struct {
 }
 
 // plan serves /api/plan?realm=&budget=&lang=: what to buy with budget copper in this market, among the items in
-// high demand (the most traded part of the market), how many of each,
+// high demand (more than invest.MinSoldPerDay units sold a day), how many of each,
 // what to expect from selling them after the auction house cut, and how risky each one is. An item only shows up
 // while it is on sale cheaply (its lowest tier costs less than its usual asking price after the cut), and it is
 // expected to sell at the price units really left the market at, never above the usual asking price: what
@@ -428,14 +427,18 @@ func (s *server) plan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cut, _ := s.rulesFor(realm)
-	// High demand is relative: the items that turn their stock over the most in this market (the sales estimate
-	// is inflated for all of them alike, so only the order says something).
-	turnover, err := s.st.Turnover(realm, time.Now().Add(-demandDays*24*time.Hour))
+	// Only items in high demand are studied, so slower ones cannot crowd them out of the shortlist.
+	soldPerDay, err := s.st.SoldPerDay(realm, time.Now().Add(-demandDays*24*time.Hour))
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	hot := invest.MostTraded(turnover, s.topTraded)
+	hot := map[int]bool{}
+	for id, perDay := range soldPerDay {
+		if invest.HighDemand(perDay) {
+			hot[id] = true
+		}
+	}
 	found, err := s.st.InvestmentCandidates(realm, cut, lang, hot, planCandidates)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
@@ -471,7 +474,7 @@ func (s *server) plan(w http.ResponseWriter, r *http.Request) {
 		byID[o.ItemID] = o
 		candidates = append(candidates, invest.Candidate{
 			ItemID: o.ItemID, TierUnits: o.TierUnits, TierPrice: o.TierPrice, MarketValue: in.MarketValue,
-			SalePrice: salePrice, SoldUnits: sold, Listed: o.Quantity, HighDemand: hot[o.ItemID],
+			SalePrice: salePrice, SoldUnits: sold, Listed: o.Quantity,
 			Medians: medians, SoldPerDayLow: d.PerDayLow, ObservedHours: d.ObservedHours,
 		})
 	}

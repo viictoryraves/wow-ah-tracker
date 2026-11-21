@@ -17,10 +17,9 @@ const (
 	MaxPicks = 10
 	// MinSoldUnits is how many units must have left the market before the price they left at is believed.
 	MinSoldUnits = 5
-	// TopTradedShare is the share of the market that counts as high demand: the items that turn their stock over
-	// the most. Relative on purpose: the sales estimate is inflated for every item alike (cancel-and-relist
-	// looks like selling), so an absolute threshold says little, but the order of the items still means something.
-	TopTradedShare = 0.25
+	// MinSoldPerDay is the units a day an item must sell, by the cautious estimate (the one that leaves out
+	// listings that may have expired), to count as high demand: more than this, not this many.
+	MinSoldPerDay = 10_000.0
 	// MinReturnPct is the least return, after the cut, that is worth the trouble of a flip.
 	MinReturnPct = 5.0
 	// MinHistory is how many hourly snapshots an item needs before its market value is trusted.
@@ -55,11 +54,9 @@ type Candidate struct {
 	// Medians are the hourly median prices over the same period.
 	Medians []int64
 	// SoldPerDayLow is the cautious estimate of units sold per day, and ObservedHours how long it was measured.
+	// Only items in high demand are planned (see HighDemand): a cheap item nobody buys is not a flip.
 	SoldPerDayLow float64
 	ObservedHours float64
-	// HighDemand says the item is among the most traded of its market (see MostTraded). Only such items are
-	// planned: a cheap item nobody buys is not a flip.
-	HighDemand bool
 }
 
 // Pick is one item of the plan. Prices are copper per unit.
@@ -110,7 +107,7 @@ func Make(budget int64, cutPercent float64, candidates []Candidate) Plan {
 	}
 	var ranked []scored
 	for _, c := range candidates {
-		if !c.HighDemand || c.TierUnits <= 0 || c.TierPrice <= 0 || c.MarketValue <= 0 || c.SalePrice <= 0 || c.SoldPerDayLow <= 0 ||
+		if !HighDemand(c.SoldPerDayLow) || c.TierUnits <= 0 || c.TierPrice <= 0 || c.MarketValue <= 0 || c.SalePrice <= 0 ||
 			c.SoldUnits < MinSoldUnits || len(c.Medians) < MinHistory || c.ObservedHours < MinObservedHours {
 			continue
 		}
@@ -196,31 +193,5 @@ func Make(budget int64, cutPercent float64, candidates []Candidate) Plan {
 func floor(f float64) int64 { return int64(math.Floor(f + 1e-9)) }
 func ceil(f float64) int64  { return int64(math.Ceil(f - 1e-9)) }
 
-// MostTraded returns the items in the top topShare of the market by turnover (units that left the market a day
-// compared with the stock), always at least the single most traded one, and every item that ties with the
-// last one let in.
-func MostTraded(turnover map[int]float64, topShare float64) map[int]bool {
-	hot := map[int]bool{}
-	if len(turnover) == 0 {
-		return hot
-	}
-	values := make([]float64, 0, len(turnover))
-	for _, v := range turnover {
-		values = append(values, v)
-	}
-	sort.Sort(sort.Reverse(sort.Float64Slice(values)))
-	k := int(math.Ceil(topShare * float64(len(values))))
-	if k < 1 {
-		k = 1
-	}
-	if k > len(values) {
-		k = len(values)
-	}
-	cutoff := values[k-1]
-	for id, v := range turnover {
-		if v >= cutoff {
-			hot[id] = true
-		}
-	}
-	return hot
-}
+// HighDemand says whether an item selling soldPerDay units a day (the cautious estimate) is in high demand.
+func HighDemand(soldPerDay float64) bool { return soldPerDay > MinSoldPerDay }

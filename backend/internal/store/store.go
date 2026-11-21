@@ -507,11 +507,10 @@ type Opportunity struct {
 	TierPrice int64 // their average price per unit
 }
 
-// Turnover is, for every item with measured sales in the house since the given time, how many times its stock
-// turns over a day: the units that left the market (the cautious SoldLow count, which leaves out listings that
-// may simply have expired) per day, divided by the average stock. It is only meaningful compared with other
-// items: churn inflates it for all alike. Items with nothing measured are left out.
-func (s *Store) Turnover(houseID int, since time.Time) (map[int]float64, error) {
+// SoldPerDay is, for every item with measured sales in the house since the given time, how many units a day
+// left the market: the cautious SoldLow count (which leaves out listings that may simply have expired) over the
+// hours the house was measured, scaled to a day. Items with nothing measured are left out.
+func (s *Store) SoldPerDay(houseID int, since time.Time) (map[int]float64, error) {
 	var hours float64 // one flow moment per hourly gap between snapshots
 	if err := s.db.QueryRow(`SELECT COUNT(DISTINCT ts) FROM flows WHERE house_id = ? AND ts >= ?`, houseID, since.Unix()).Scan(&hours); err != nil {
 		return nil, err
@@ -521,11 +520,9 @@ func (s *Store) Turnover(houseID int, since time.Time) (map[int]float64, error) 
 		return out, nil
 	}
 	rows, err := s.db.Query(`
-		SELECT f.item_id, f.low * 24.0 / ?3 / s.avg_stock
-		FROM (SELECT item_id, SUM(sold_low) AS low FROM flows WHERE house_id = ?1 AND ts >= ?2 GROUP BY item_id) f
-		JOIN (SELECT item_id, AVG(quantity) AS avg_stock FROM snapshots WHERE realm_id = ?1 AND ts >= ?2 GROUP BY item_id) s
-		  ON s.item_id = f.item_id
-		WHERE s.avg_stock > 0`, houseID, since.Unix(), hours)
+		SELECT item_id, SUM(sold_low) * 24.0 / ?3
+		FROM flows WHERE house_id = ?1 AND ts >= ?2
+		GROUP BY item_id HAVING SUM(sold_low) > 0`, houseID, since.Unix(), hours)
 	if err != nil {
 		return nil, err
 	}

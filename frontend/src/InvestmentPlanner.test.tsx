@@ -73,7 +73,7 @@ describe('InvestmentPlanner', () => {
     await user.type(budgetBox(), '500')
     await go(user)
     const note = await screen.findByText(/not financial advice/i)
-    expect(note).toHaveTextContent(/most traded items/i)
+    expect(note).toHaveTextContent(/more than 10,000 units a day/i)
     expect(note).toHaveTextContent(/several variants/i)
     expect(note).toHaveTextContent(/budget may be left over/i)
   })
@@ -86,6 +86,7 @@ describe('InvestmentPlanner', () => {
     await go(user)
     const cell = (await screen.findByRole('button', { name: /linen cloth/i })).closest('tr')!.querySelectorAll('td')[1]
     expect(cell).toHaveAttribute('title', 'Demanda alta')
+    expect(await screen.findByText(/no asesoramiento financiero/i)).toHaveTextContent(/más de 10\.000 unidades al día/i)
   })
 
   it('sends the gold as copper for the market and shows what to buy, sell and earn', async () => {
@@ -180,7 +181,7 @@ describe('InvestmentPlanner', () => {
     await go(user)
     expect(await screen.findByText(/nothing is worth buying/i)).toBeInTheDocument()
     expect(screen.getByText(/hours of price history/i)).toBeInTheDocument()
-    expect(screen.getByText(/only looks at items in high demand/i)).toBeInTheDocument()
+    expect(screen.getByText(/only looks at items that sell more than 10,000 units a day/i)).toBeInTheDocument()
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 

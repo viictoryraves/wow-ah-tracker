@@ -15,11 +15,11 @@ func medians(n int, v int64) []int64 {
 }
 
 // good is an item worth flipping: bought at 1000 from a tier of 500 units, listed typically at 2000 and
-// really selling at 2000, 100 a day, with 100 units listed (so about 50 sit ahead of a new listing).
+// really selling at 2000, 20,000 a day, with 20,000 units listed (so about 10,000 sit ahead of a new listing).
 func good(id int) Candidate {
 	return Candidate{
-		ItemID: id, TierUnits: 500, TierPrice: 1000, MarketValue: 2000, SalePrice: 2000, SoldUnits: 50, Listed: 100,
-		Medians: medians(48, 2000), SoldPerDayLow: 100, ObservedHours: 24, HighDemand: true,
+		ItemID: id, TierUnits: 500, TierPrice: 1000, MarketValue: 2000, SalePrice: 2000, SoldUnits: 50, Listed: 20_000,
+		Medians: medians(48, 2000), SoldPerDayLow: 20_000, ObservedHours: 24,
 	}
 }
 
@@ -68,10 +68,11 @@ func TestTheSameItemNeedsAHigherPriceUnderTheBlackwaterCut(t *testing.T) {
 
 func TestHowManyToBuyIsLimitedByTheTierTheMarketAndTheBudget(t *testing.T) {
 	c := good(1)
-	// plenty of budget: the market takes 100 a day, a plan holds 2 days of sales (200), and about 50 listed units
-	// are ahead of a new listing
+	// plenty of budget: the market takes 20,000 a day, a plan holds 2 days of sales (40,000), and about 39,850
+	// listed units are ahead of a new listing
+	c.Listed = 79_700
 	if u := Make(100_000_000, 5, []Candidate{c}).Picks[0].Units; u != 150 {
-		t.Errorf("units = %d, want 150 (2 days of sales less the 50 units ahead)", u)
+		t.Errorf("units = %d, want 150 (2 days of sales less the 39,850 units ahead)", u)
 	}
 	// a thin tier: only 30 units are for sale near the lowest price
 	c.TierUnits = 30
@@ -168,15 +169,15 @@ func TestAShortHistoryIsRiskierThanALongOne(t *testing.T) {
 
 func TestTakingLongToSellRaisesTheRisk(t *testing.T) {
 	fast, slow := good(1), good(2)
-	slow.SoldPerDayLow = 3 // 6 units fit in the plan's 2 days: enough to compare days to sell
-	slow.TierUnits = 6
+	slow.SoldPerDayLow = 10_001 // the least that counts as high demand
+	slow.TierUnits = 20_000
 	slow.Listed = 0
-	fast.SoldPerDayLow = 1000
-	fast.TierUnits = 6
+	fast.SoldPerDayLow = 1_000_000
+	fast.TierUnits = 20_000
 	fast.Listed = 0
-	pf := Make(1_000_000, 5, []Candidate{fast}).Picks[0]
-	ps := Make(1_000_000, 5, []Candidate{slow}).Picks[0]
-	if !near(ps.DaysToSell, 2) || !(pf.DaysToSell < 0.1) {
+	pf := Make(100_000_000_000, 5, []Candidate{fast}).Picks[0]
+	ps := Make(100_000_000_000, 5, []Candidate{slow}).Picks[0]
+	if !(ps.DaysToSell > 1.9 && ps.DaysToSell < 2.1) || !(pf.DaysToSell < 0.1) {
 		t.Fatalf("days to sell %.2f and %.2f", ps.DaysToSell, pf.DaysToSell)
 	}
 	if !(ps.RiskPct > pf.RiskPct) {
@@ -201,12 +202,13 @@ func TestRanksByReturnAdjustedForRisk(t *testing.T) {
 
 func TestItemsWithTooLittleToGoOnAreLeftOut(t *testing.T) {
 	for name, edit := range map[string]func(*Candidate){
-		"too little history":     func(c *Candidate) { c.Medians = medians(MinHistory-1, 2000) },
-		"sales not measured yet": func(c *Candidate) { c.ObservedHours = MinObservedHours - 0.5 },
-		"nothing sells":          func(c *Candidate) { c.SoldPerDayLow = 0 },
-		"sells under a unit a day for a plan of two days": func(c *Candidate) { c.SoldPerDayLow = 0.4 },
-		"no units in the tier":                            func(c *Candidate) { c.TierUnits = 0 },
-		"no market value":                                 func(c *Candidate) { c.MarketValue = 0 },
+		"too little history":                             func(c *Candidate) { c.Medians = medians(MinHistory-1, 2000) },
+		"sales not measured yet":                         func(c *Candidate) { c.ObservedHours = MinObservedHours - 0.5 },
+		"nothing sells":                                  func(c *Candidate) { c.SoldPerDayLow = 0 },
+		"sells exactly 10,000 a day, which is not more":  func(c *Candidate) { c.SoldPerDayLow = MinSoldPerDay },
+		"the stock ahead outlasts the days a plan holds": func(c *Candidate) { c.Listed = 100_000 },
+		"no units in the tier":                           func(c *Candidate) { c.TierUnits = 0 },
+		"no market value":                                func(c *Candidate) { c.MarketValue = 0 },
 	} {
 		c := good(1)
 		edit(&c)
@@ -250,63 +252,39 @@ func TestAnItemThatOnlyEarnsAtItsAskingPriceIsNotAFlip(t *testing.T) {
 
 func TestDaysToSellCountTheStockAheadOfYou(t *testing.T) {
 	c := good(1)
-	c.Listed = 200 // 100 units ahead at 100 a day is a day of waiting before yours
-	p := Make(1_000_000, 5, []Candidate{c}).Picks[0]
-	if p.Units != 100 || !near(p.DaysToSell, 2) {
-		t.Errorf("units %d, days %.2f, want 100 units and 2 days (1 for the stock ahead, 1 for yours)", p.Units, p.DaysToSell)
+	c.Listed = 60_000 // 30,000 units ahead at 20,000 a day is a day and a half of waiting before yours
+	c.TierUnits = 10_000
+	p := Make(1_000_000_000, 5, []Candidate{c}).Picks[0]
+	if p.Units != 10_000 || !near(p.DaysToSell, 2) {
+		t.Errorf("units %d, days %.2f, want 10,000 units and 2 days (1.5 for the stock ahead, half a day for yours)", p.Units, p.DaysToSell)
 	}
 }
 
-func TestOnlyItemsInHighDemandAreEverPicked(t *testing.T) {
-	hot, cold := good(1), good(2)
-	cold.HighDemand = false
-	cold.MarketValue, cold.SalePrice, cold.Medians = 9000, 9000, medians(48, 9000) // a far better flip, but nobody is buying
-	plan := Make(10_000_000, 5, []Candidate{cold, hot})
+func TestOnlyItemsSellingMoreThanTenThousandUnitsADayAreEverPicked(t *testing.T) {
+	busy, quiet, edge := good(1), good(2), good(3)
+	busy.SoldPerDayLow = 10_001
+	quiet.SoldPerDayLow = 9_999
+	quiet.MarketValue, quiet.SalePrice, quiet.Medians = 9000, 9000, medians(48, 9000) // a far better flip, but few are buying
+	edge.SoldPerDayLow = 10_000
+	plan := Make(10_000_000, 5, []Candidate{quiet, edge, busy})
 	if len(plan.Picks) != 1 || plan.Picks[0].ItemID != 1 {
-		t.Fatalf("picks %+v, want only the item in high demand", plan.Picks)
+		t.Fatalf("picks %+v, want only the item that sells more than 10,000 a day", plan.Picks)
+	}
+}
+
+func TestHighDemandIsMoreThanTenThousandUnitsADay(t *testing.T) {
+	if MinSoldPerDay != 10_000 {
+		t.Fatalf("the least units a day is %v, want 10,000", MinSoldPerDay)
+	}
+	if !HighDemand(10_000.5) || HighDemand(10_000) || HighDemand(0) {
+		t.Error("high demand must be strictly more than 10,000 a day")
 	}
 }
 
 func TestAPickSaysHowManyUnitsTheMarketTakesADay(t *testing.T) {
 	c := good(1)
-	c.SoldPerDayLow = 137.4
-	if got := Make(1_000_000, 5, []Candidate{c}).Picks[0].SoldPerDay; !near(got, 137.4) {
-		t.Errorf("sold per day = %.1f, want 137.4", got)
-	}
-}
-
-func TestTheMostTradedItemsAreTheTopSliceOfTheMarket(t *testing.T) {
-	turnover := map[int]float64{}
-	for i := 1; i <= 100; i++ {
-		turnover[i] = float64(i) // item 100 turns its stock over the most
-	}
-	hot := MostTraded(turnover, 0.10)
-	if len(hot) != 10 {
-		t.Fatalf("%d items in the top 10%% of 100, want 10", len(hot))
-	}
-	for i := 91; i <= 100; i++ {
-		if !hot[i] {
-			t.Errorf("item %d is among the 10 most traded but is not in the set", i)
-		}
-	}
-	if hot[90] {
-		t.Error("item 90 is the 11th most traded")
-	}
-}
-
-func TestTheTopSliceNeverSkipsTheMostTradedItem(t *testing.T) {
-	hot := MostTraded(map[int]float64{1: 5, 2: 9, 3: 1}, 0.10) // a tenth of three items rounds up to one
-	if len(hot) != 1 || !hot[2] {
-		t.Errorf("got %v, want only item 2", hot)
-	}
-	if len(MostTraded(nil, 0.1)) != 0 {
-		t.Error("an empty market has no most traded items")
-	}
-}
-
-func TestItemsThatTieAtTheCutoffAreAllKept(t *testing.T) {
-	hot := MostTraded(map[int]float64{1: 3, 2: 3, 3: 3, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1}, 0.10)
-	if len(hot) != 3 {
-		t.Errorf("got %v, want the three that tie for the top", hot)
+	c.SoldPerDayLow = 13_740.5
+	if got := Make(1_000_000, 5, []Candidate{c}).Picks[0].SoldPerDay; !near(got, 13_740.5) {
+		t.Errorf("sold per day = %.1f, want 13740.5", got)
 	}
 }
