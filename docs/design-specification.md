@@ -85,7 +85,7 @@ Facts that shaped the design (found by probing and from Blizzard's docs):
 
 | Table | Key | Content |
 |---|---|---|
-| `snapshots` | (realm_id = house id, item_id, ts) | `min`, `median`, `avg`, `quantity` per item and moment, plus the **cheap tier** (`cheap_qty`, `cheap_avg`: the units priced within 10% of the lowest and their average, NULL before tiers were stored); `ts` is Blizzard's publication time (unix seconds). Index on `ts`. |
+| `snapshots` | (realm_id = house id, item_id, ts) | `min`, `median`, `avg`, `quantity` per item and moment, plus the **cheap tier** (`cheap_qty`, `cheap_avg`: the units priced within 10% of the lowest and their average, and `variants`: how many different products share the item id among the listings; all NULL before they were stored); `ts` is Blizzard's publication time (unix seconds). Index on `ts`. |
 | `items` | id | `name`, `icon`, `vendor_sell`, `class_id`, `class_name`, `name_es`, `class_name_es`. NULL means not fetched yet (for `name_es`: named before Spanish existed, so `FillSpanishNames` backfills it); `icon` "" and `class_id` -1 mean fetched and absent. |
 | `item_kinds` | item_id | `commodity` 1/0, set from the document the item was listed in. |
 | `flows` | (house_id, item_id, ts) | `sold_low`, `sold_high`, `sales`, `listed`, and `sold_value_low` (copper the `sold_low` units were listed at; NULL before it was recorded). Index on `ts`. |
@@ -180,17 +180,26 @@ Lists are never `null` (empty array), unknown markets are 400, and errors are pl
 
 ### 5.5b `invest`: the investment plan (FR-9.*)
 
-`store.InvestmentCandidates` prefilters in SQL: named items in the market's latest snapshot with a cheap tier whose
-`cheap_avg` is below the median net of the cut **and that sell briskly** (a join with the flows of the last 7 days:
-roughly `(sold_low + sold_high) / 2` a day at least 20% of the listed units; looser than the real test so it never
-drops an item the real test keeps), best `(median x (1-cut) - cheap_avg) x cheap_qty` first, 200 of them. Items with
-no measured sales are never candidates.
+`/api/plan` first asks `Store.Turnover(house, 7 days)` for every item with measured sales: `sum(sold_low) x 24 / hours
+/ average stock` (hours = distinct flow moments; only the cautious count, which leaves out expiry) and keeps the top
+`invest.TopTradedShare` (25%, ties kept, at least one item) with `invest.MostTraded`. `store.InvestmentCandidates`
+then lists, among those items only, the named items in the latest snapshot with a cheap tier whose `cheap_avg` is below
+the median net of the cut and **whose listings are all one variant** (`snapshots.variants = 1`), best
+`(median x (1-cut) - cheap_avg) x cheap_qty` first, 200 of them. The filters are in the shortlist, not only in `Make`, so
+unfit items cannot crowd the others out.
+
+Why relative: by the item window's absolute test (30% of the stock a day) 94% of items are high demand, and the
+cautious estimate still says the median item sells its stock 1.27 times a day. Matching vanished listings to new ones to
+remove relists was tried against two real consecutive snapshots and rejected: pairs inside -20%..0% of the old price
+were 46.7% against 41.8% for reshuffled prices, so a relist cannot be told from another seller's similar listing. Why
+variants: `blizzard.Auction.Variant` is built from `bonus_lists` and `modifiers` (context ignored); `Reduce` counts
+distinct ones per item (`ItemStats.Variants`); 53% of the live regular items (3,002) have several.
 `/api/plan` then reads each one's history (market value = median of the hourly medians, as in the insights), demand
 (`ComputeDemand`) and `Store.SalePrice` (units-weighted `sold_value_low / sold_low` over 7 days, flows without a
 value left out) and calls the pure `invest.Make(budget, cut, candidates)`:
 
-- **High demand only:** `/api/plan` sets `Candidate.HighDemand` from `ComputeDemand(...).Level == HighDemand` (the
-  item window's own test, 30% of the stock a day) and `Make` skips everything else.
+- **High demand only:** `/api/plan` sets `Candidate.HighDemand` from membership of the most traded set and `Make`
+  skips everything else.
 - **Sell price** = `min(SalePrice, MarketValue)`; **net** = `floor(sell x (1 - cut))`; **return** = `(net - buy) / buy`.
   Skipped: no tier, no sale price, fewer than `MinSoldUnits` (5) units seen leaving, fewer than `MinHistory` (6)
   snapshots, fewer than `MinObservedHours` (3) of sales, or a return under `MinReturnPct` (5%).

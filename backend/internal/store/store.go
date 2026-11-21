@@ -67,7 +67,7 @@ func Open(path string) (*Store, error) {
 		db.Close()
 		return nil, err
 	}
-	for _, col := range [][2]string{{"cheap_qty", "INTEGER"}, {"cheap_avg", "INTEGER"}} { // the cheap tier of a snapshot row
+	for _, col := range [][2]string{{"cheap_qty", "INTEGER"}, {"cheap_avg", "INTEGER"}, {"variants", "INTEGER"}} { // the cheap tier of a snapshot row
 		if err := addColumn(db, "snapshots", col[0], col[1]); err != nil {
 			db.Close()
 			return nil, err
@@ -116,13 +116,13 @@ func (s *Store) SaveSnapshot(realmID int, ts time.Time, stats []poller.ItemStats
 		return err
 	}
 	defer tx.Rollback()
-	stmt, err := tx.Prepare(`INSERT OR REPLACE INTO snapshots (realm_id,item_id,ts,min,median,avg,quantity,cheap_qty,cheap_avg) VALUES (?,?,?,?,?,?,?,?,?)`)
+	stmt, err := tx.Prepare(`INSERT OR REPLACE INTO snapshots (realm_id,item_id,ts,min,median,avg,quantity,cheap_qty,cheap_avg,variants) VALUES (?,?,?,?,?,?,?,?,?,?)`)
 	if err != nil {
 		return err
 	}
 	defer stmt.Close()
 	for _, st := range stats {
-		if _, err := stmt.Exec(realmID, st.ItemID, ts.Unix(), st.Min, st.Median, st.Avg, st.Quantity, st.CheapQty, st.CheapAvg); err != nil {
+		if _, err := stmt.Exec(realmID, st.ItemID, ts.Unix(), st.Min, st.Median, st.Avg, st.Quantity, st.CheapQty, st.CheapAvg, st.Variants); err != nil {
 			return err
 		}
 	}
@@ -507,50 +507,70 @@ type Opportunity struct {
 	TierPrice int64 // their average price per unit
 }
 
-// candidateSellThrough is the share of an item's listed units that must sell per day, by a rough count, for it to
-// be a candidate. It is looser than the real test for high demand (insights.HighDemand, 30%, judged with the
-// average stock and the hours really observed), so that test is the one that decides and this only keeps the
-// shortlist from filling up with items nobody buys.
-const candidateSellThrough = 0.2
-
-// InvestmentCandidates lists up to limit named items on sale in the market's latest snapshot whose cheap tier
-// costs less than their median price after cutPercent and that sell briskly (by the sales measured since the
-// given time), the ones with the most to gain (the profit per unit times the units of the tier) first. An item
-// with no measured sales is never a candidate. Names come in Spanish when lang is "es" and the item has one.
-func (s *Store) InvestmentCandidates(houseID int, cutPercent float64, lang string, since time.Time, limit int) ([]Opportunity, error) {
-	// one flow moment per hourly gap between snapshots: that many hours of sales were measured
-	var hours float64
+// Turnover is, for every item with measured sales in the house since the given time, how many times its stock
+// turns over a day: the units that left the market (the cautious SoldLow count, which leaves out listings that
+// may simply have expired) per day, divided by the average stock. It is only meaningful compared with other
+// items: churn inflates it for all alike. Items with nothing measured are left out.
+func (s *Store) Turnover(houseID int, since time.Time) (map[int]float64, error) {
+	var hours float64 // one flow moment per hourly gap between snapshots
 	if err := s.db.QueryRow(`SELECT COUNT(DISTINCT ts) FROM flows WHERE house_id = ? AND ts >= ?`, houseID, since.Unix()).Scan(&hours); err != nil {
 		return nil, err
 	}
+	out := map[int]float64{}
 	if hours < 1 {
-		return nil, nil
+		return out, nil
 	}
+	rows, err := s.db.Query(`
+		SELECT f.item_id, f.low * 24.0 / ?3 / s.avg_stock
+		FROM (SELECT item_id, SUM(sold_low) AS low FROM flows WHERE house_id = ?1 AND ts >= ?2 GROUP BY item_id) f
+		JOIN (SELECT item_id, AVG(quantity) AS avg_stock FROM snapshots WHERE realm_id = ?1 AND ts >= ?2 GROUP BY item_id) s
+		  ON s.item_id = f.item_id
+		WHERE s.avg_stock > 0`, houseID, since.Unix(), hours)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int
+		var v float64
+		if err := rows.Scan(&id, &v); err != nil {
+			return nil, err
+		}
+		out[id] = v
+	}
+	return out, rows.Err()
+}
+
+// InvestmentCandidates lists up to limit named items on sale in the market's latest snapshot whose cheap tier
+// costs less than their median price after cutPercent, the ones with the most to gain (the profit per unit
+// times the units of the tier) first. Only items whose listings are all one product count: when an item id is sold
+// in several variants (random suffixes, quality versions) its lowest and its median price belong to different
+// products. With only (even if empty), just those items; nil means any. Names come in
+// Spanish when lang is "es" and the item has one.
+func (s *Store) InvestmentCandidates(houseID int, cutPercent float64, lang string, only map[int]bool, limit int) ([]Opportunity, error) {
 	name := "i.name"
 	if lang == LangSpanish {
 		name = "COALESCE(NULLIF(i.name_es, ''), i.name)"
 	}
 	rows, err := s.db.Query(`
 		SELECT sn.item_id, `+name+`, COALESCE(i.icon, ''), sn.min, sn.median, sn.quantity, sn.cheap_qty, sn.cheap_avg
-		FROM snapshots sn
-		JOIN items i ON i.id = sn.item_id
-		JOIN (SELECT item_id, SUM(sold_low) + SUM(sold_high) AS sold FROM flows
-		      WHERE house_id = ?1 AND ts >= ?4 GROUP BY item_id) f ON f.item_id = sn.item_id
+		FROM snapshots sn JOIN items i ON i.id = sn.item_id
 		WHERE sn.realm_id = ?1 AND sn.ts = (SELECT MAX(ts) FROM snapshots WHERE realm_id = ?1)
-		  AND sn.cheap_qty > 0 AND i.name <> ''
+		  AND sn.cheap_qty > 0 AND sn.variants = 1 AND i.name <> ''
 		  AND sn.median * (100 - ?2) / 100.0 > sn.cheap_avg
-		  AND f.sold / 2.0 * 24.0 / ?5 >= ?6 * sn.quantity
-		ORDER BY (sn.median * (100 - ?2) / 100.0 - sn.cheap_avg) * sn.cheap_qty DESC, sn.item_id
-		LIMIT ?3`, houseID, cutPercent, limit, since.Unix(), hours, candidateSellThrough)
+		ORDER BY (sn.median * (100 - ?2) / 100.0 - sn.cheap_avg) * sn.cheap_qty DESC, sn.item_id`, houseID, cutPercent)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []Opportunity
-	for rows.Next() {
+	for rows.Next() && len(out) < limit {
 		var o Opportunity
 		if err := rows.Scan(&o.ItemID, &o.Name, &o.Icon, &o.Min, &o.Median, &o.Quantity, &o.TierUnits, &o.TierPrice); err != nil {
 			return nil, err
+		}
+		if only != nil && !only[o.ItemID] {
+			continue // filtered here and not in SQL: the list is short, and a long IN (...) is not worth it
 		}
 		out = append(out, o)
 	}

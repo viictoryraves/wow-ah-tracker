@@ -67,6 +67,17 @@ describe('InvestmentPlanner', () => {
     expect(cell).toHaveAttribute('title', 'High demand')
   })
 
+  it('is upfront about what it leaves out and why money may be left over', async () => {
+    mockPlan(plan())
+    const { user } = renderPlanner()
+    await user.type(budgetBox(), '500')
+    await go(user)
+    const note = await screen.findByText(/not financial advice/i)
+    expect(note).toHaveTextContent(/most traded items/i)
+    expect(note).toHaveTextContent(/several variants/i)
+    expect(note).toHaveTextContent(/budget may be left over/i)
+  })
+
   it('says it in Spanish too', async () => {
     mockPlan(plan())
     const { user } = renderPlanner({ lang: 'es' })

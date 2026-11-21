@@ -274,3 +274,39 @@ func TestAPickSaysHowManyUnitsTheMarketTakesADay(t *testing.T) {
 		t.Errorf("sold per day = %.1f, want 137.4", got)
 	}
 }
+
+func TestTheMostTradedItemsAreTheTopSliceOfTheMarket(t *testing.T) {
+	turnover := map[int]float64{}
+	for i := 1; i <= 100; i++ {
+		turnover[i] = float64(i) // item 100 turns its stock over the most
+	}
+	hot := MostTraded(turnover, 0.10)
+	if len(hot) != 10 {
+		t.Fatalf("%d items in the top 10%% of 100, want 10", len(hot))
+	}
+	for i := 91; i <= 100; i++ {
+		if !hot[i] {
+			t.Errorf("item %d is among the 10 most traded but is not in the set", i)
+		}
+	}
+	if hot[90] {
+		t.Error("item 90 is the 11th most traded")
+	}
+}
+
+func TestTheTopSliceNeverSkipsTheMostTradedItem(t *testing.T) {
+	hot := MostTraded(map[int]float64{1: 5, 2: 9, 3: 1}, 0.10) // a tenth of three items rounds up to one
+	if len(hot) != 1 || !hot[2] {
+		t.Errorf("got %v, want only item 2", hot)
+	}
+	if len(MostTraded(nil, 0.1)) != 0 {
+		t.Error("an empty market has no most traded items")
+	}
+}
+
+func TestItemsThatTieAtTheCutoffAreAllKept(t *testing.T) {
+	hot := MostTraded(map[int]float64{1: 3, 2: 3, 3: 3, 4: 1, 5: 1, 6: 1, 7: 1, 8: 1, 9: 1, 10: 1}, 0.10)
+	if len(hot) != 3 {
+		t.Errorf("got %v, want the three that tie for the top", hot)
+	}
+}

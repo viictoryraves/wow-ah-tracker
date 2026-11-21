@@ -278,3 +278,48 @@ func TestItemInfoWithoutACategoryIsMarkedAsHavingNone(t *testing.T) {
 		t.Fatalf("info = %+v err = %v, want the no-class marker", info, err)
 	}
 }
+
+// One item id can be many products: random suffixes and quality versions come as bonus lists and modifiers.
+func TestListingsOfOneItemInDifferentVariantsCanBeToldApart(t *testing.T) {
+	c := fakeBlizzard(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"auctions":[
+			{"id":1,"item":{"id":6542,"bonus_lists":[12743]},"buyout":240,"quantity":1,"time_left":"LONG"},
+			{"id":2,"item":{"id":6542,"bonus_lists":[12724]},"buyout":240,"quantity":1,"time_left":"LONG"},
+			{"id":3,"item":{"id":6542,"bonus_lists":[12724],"context":1},"buyout":300,"quantity":1,"time_left":"LONG"},
+			{"id":4,"item":{"id":6542,"bonus_lists":[12724],"modifiers":[{"type":28,"value":7000}]},"buyout":300,"quantity":1,"time_left":"LONG"},
+			{"id":5,"item":{"id":6542},"buyout":300,"quantity":1,"time_left":"LONG"},
+			{"id":6,"item":{"id":6542,"bonus_lists":[2,1]},"buyout":300,"quantity":1,"time_left":"LONG"},
+			{"id":7,"item":{"id":6542,"bonus_lists":[1,2]},"buyout":300,"quantity":1,"time_left":"LONG"}
+		]}`))
+	})
+	got, _, err := c.RulesetAuctions(context.Background(), "dynamic-forever-eu", 1, 110, false, time.Time{})
+	if err != nil || len(got) != 7 {
+		t.Fatalf("got %d listings, err %v", len(got), err)
+	}
+	v := func(id int) string { return got[id-1].Variant }
+	if v(1) == v(2) {
+		t.Error("different bonus lists are different variants")
+	}
+	if v(2) != v(3) {
+		t.Errorf("%q != %q: the drop context does not make a different product", v(2), v(3))
+	}
+	if v(4) == v(2) {
+		t.Error("a modifier makes a different variant")
+	}
+	if v(5) != "" {
+		t.Errorf("a plain item has variant %q, want none", v(5))
+	}
+	if v(6) != v(7) {
+		t.Errorf("%q != %q: the order of a bonus list means nothing", v(6), v(7))
+	}
+}
+
+func TestCommoditiesHaveNoVariant(t *testing.T) {
+	c := fakeBlizzard(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"auctions":[{"id":2,"item":{"id":2589},"quantity":20,"unit_price":28,"time_left":"SHORT"}]}`))
+	})
+	got, _, _ := c.RulesetAuctions(context.Background(), "dynamic-forever-eu", 1, 110, true, time.Time{})
+	if len(got) != 1 || got[0].Variant != "" {
+		t.Fatalf("got %+v", got)
+	}
+}

@@ -735,7 +735,7 @@ func TestLowestFirstKeepsTheLimitOnTheCheapestItems(t *testing.T) {
 
 // tier is a row of the latest snapshot with its cheap tier: units bought near the lowest price and their average.
 func tier(item int, min, median int64, qty, tierQty int, tierAvg int64) poller.ItemStats {
-	return poller.ItemStats{ItemID: item, Min: min, Median: median, Avg: median, Quantity: qty, CheapQty: tierQty, CheapAvg: tierAvg}
+	return poller.ItemStats{ItemID: item, Min: min, Median: median, Avg: median, Quantity: qty, CheapQty: tierQty, CheapAvg: tierAvg, Variants: 1}
 }
 
 // market names items 1 to 5 and lists them in house 110: 1 and 2 are cheap against their median, 3 is not, 4 has no
@@ -743,19 +743,11 @@ func tier(item int, min, median int64, qty, tierQty int, tierAvg int64) poller.I
 func market(t *testing.T) *Store {
 	t.Helper()
 	s := newStore(t)
-	for id, name := range map[int]string{1: "Linen Cloth", 2: "Silk Cloth", 3: "Wool Cloth", 4: "Old Cloth", 6: "Slow Cloth"} {
+	for id, name := range map[int]string{1: "Linen Cloth", 2: "Silk Cloth", 3: "Wool Cloth", 4: "Old Cloth"} {
 		must(t, s.SaveItem(id, name, "https://icons/"+name+".jpg", 10))
 	}
 	must(t, s.SaveItemSpanish(1, "Paño de lino", "Objeto comerciable"))
-	// sales measured over 4 hourly flows: items 1, 2, 3 and 5 sell briskly, 6 barely
-	for h := 1; h <= 4; h++ {
-		must(t, s.SaveFlows(110, t0.Add(-time.Duration(h)*time.Hour), []poller.ItemFlow{
-			{ItemID: 1, SoldLow: 400, SoldHigh: 600}, {ItemID: 2, SoldLow: 10, SoldHigh: 14}, {ItemID: 3, SoldLow: 30, SoldHigh: 30},
-			{ItemID: 5, SoldLow: 10, SoldHigh: 10}, {ItemID: 6, SoldLow: 1, SoldHigh: 1},
-		}))
-	}
 	must(t, s.SaveSnapshot(110, t0, []poller.ItemStats{
-		tier(6, 100, 300, 5000, 400, 105), // a deep, cheap flip, but it sells 24 a day out of 5000 listed
 		tier(1, 100, 300, 5000, 400, 105), // net of 5% at 300 is 285: +180 per unit on 400 units
 		tier(2, 1000, 1500, 90, 3, 1010),  // net 1425: +415 per unit on 3 units
 		tier(3, 500, 510, 100, 20, 505),   // net 484 is below what it costs: no flip
@@ -767,7 +759,7 @@ func market(t *testing.T) *Store {
 
 func TestInvestmentCandidatesAreTheCheapOnesWorthALookAfterTheCut(t *testing.T) {
 	s := market(t)
-	got, err := s.InvestmentCandidates(110, 5, "", t0.Add(-24*time.Hour), 10)
+	got, err := s.InvestmentCandidates(110, 5, "", nil, 10)
 	must(t, err)
 	var ids []int
 	for _, c := range got {
@@ -786,7 +778,7 @@ func TestInvestmentCandidatesAreTheCheapOnesWorthALookAfterTheCut(t *testing.T) 
 func TestTheCutDecidesWhichItemsAreCandidates(t *testing.T) {
 	s := market(t)
 	// item 2: net at 1500 is 1275 under a 15% cut, still above 1010; item 1: 255 above 105. Item 3 never.
-	got, _ := s.InvestmentCandidates(110, 15, "", t0.Add(-24*time.Hour), 10)
+	got, _ := s.InvestmentCandidates(110, 15, "", nil, 10)
 	if len(got) != 2 {
 		t.Fatalf("got %d candidates at 15%%, want 2", len(got))
 	}
@@ -794,21 +786,21 @@ func TestTheCutDecidesWhichItemsAreCandidates(t *testing.T) {
 	must(t, s2.SaveItem(1, "Thing", "", 0))
 	must(t, s2.SaveFlows(110, t0.Add(-time.Hour), []poller.ItemFlow{{ItemID: 1, SoldLow: 20, SoldHigh: 20}})) // sells well
 	must(t, s2.SaveSnapshot(110, t0, []poller.ItemStats{tier(1, 1000, 1100, 10, 10, 1000)}))                  // 1045 net at 5%: above 1000; 935 at 15%: below
-	if got, _ := s2.InvestmentCandidates(110, 5, "", t0.Add(-24*time.Hour), 10); len(got) != 1 {
+	if got, _ := s2.InvestmentCandidates(110, 5, "", nil, 10); len(got) != 1 {
 		t.Errorf("at 5%% got %d, want 1", len(got))
 	}
-	if got, _ := s2.InvestmentCandidates(110, 15, "", t0.Add(-24*time.Hour), 10); len(got) != 0 {
+	if got, _ := s2.InvestmentCandidates(110, 15, "", nil, 10); len(got) != 0 {
 		t.Errorf("at 15%% got %d, want 0", len(got))
 	}
 }
 
 func TestInvestmentCandidatesComeInSpanishAndAreLimited(t *testing.T) {
 	s := market(t)
-	es, _ := s.InvestmentCandidates(110, 5, "es", t0.Add(-24*time.Hour), 10)
+	es, _ := s.InvestmentCandidates(110, 5, "es", nil, 10)
 	if len(es) != 2 || es[0].Name != "Paño de lino" || es[1].Name != "Silk Cloth" {
 		t.Errorf("names = %+v, want Spanish where known and English otherwise", es)
 	}
-	if one, _ := s.InvestmentCandidates(110, 5, "", t0.Add(-24*time.Hour), 1); len(one) != 1 || one[0].ItemID != 1 {
+	if one, _ := s.InvestmentCandidates(110, 5, "", nil, 1); len(one) != 1 || one[0].ItemID != 1 {
 		t.Errorf("with a limit of 1 got %+v, want the best", one)
 	}
 }
@@ -817,11 +809,11 @@ func TestOnlyWhatIsOnSaleNowIsACandidate(t *testing.T) {
 	s := market(t)
 	// the next snapshot no longer lists item 2
 	must(t, s.SaveSnapshot(110, t0.Add(time.Hour), []poller.ItemStats{tier(1, 100, 300, 5000, 400, 105)}))
-	got, _ := s.InvestmentCandidates(110, 5, "", t0.Add(-24*time.Hour), 10)
+	got, _ := s.InvestmentCandidates(110, 5, "", nil, 10)
 	if len(got) != 1 || got[0].ItemID != 1 {
 		t.Fatalf("got %+v, want only item 1: item 2 is not for sale any more", got)
 	}
-	if other, _ := s.InvestmentCandidates(113, 5, "", t0.Add(-24*time.Hour), 10); len(other) != 0 {
+	if other, _ := s.InvestmentCandidates(113, 5, "", nil, 10); len(other) != 0 {
 		t.Errorf("another house has %d candidates, want none", len(other))
 	}
 }
@@ -862,30 +854,75 @@ func TestFlowsStoredBeforeTheirValueWasKnownAreLeftOutOfTheSalePrice(t *testing.
 	}
 }
 
-func TestOnlyItemsThatSellWellAreCandidates(t *testing.T) {
+func TestCandidatesCanBeLimitedToTheItemsGiven(t *testing.T) {
 	s := market(t)
-	got, _ := s.InvestmentCandidates(110, 5, "", t0.Add(-24*time.Hour), 10)
-	for _, c := range got {
-		if c.ItemID == 6 {
-			t.Errorf("item 6 sells 24 a day out of 5000 listed: not a candidate, however cheap")
-		}
+	got, err := s.InvestmentCandidates(110, 5, "", map[int]bool{2: true, 3: true}, 10)
+	must(t, err)
+	if len(got) != 1 || got[0].ItemID != 2 {
+		t.Fatalf("got %+v, want only item 2: item 3 does not pay after the cut and 1 was not asked for", got)
 	}
-	// without any measured sales nothing qualifies: there is no evidence that anything sells
-	empty := newStore(t)
-	must(t, empty.SaveItem(1, "Thing", "", 0))
-	must(t, empty.SaveSnapshot(110, t0, []poller.ItemStats{tier(1, 100, 300, 500, 100, 105)}))
-	if got, _ := empty.InvestmentCandidates(110, 5, "", t0.Add(-24*time.Hour), 10); len(got) != 0 {
-		t.Errorf("got %+v without any measured sales, want none", got)
+	none, _ := s.InvestmentCandidates(110, 5, "", map[int]bool{}, 10)
+	if len(none) != 0 {
+		t.Errorf("got %d candidates for an empty set of items, want none (not everything)", len(none))
 	}
 }
 
-func TestBrightSalesFromBeforeTheWindowDoNotCount(t *testing.T) {
+// turnoverMarket: item 1 holds about 100 units and 30 of them left in each of 4 hours; item 2 holds 1000 and 10 left.
+func turnoverMarket(t *testing.T) *Store {
+	t.Helper()
 	s := newStore(t)
-	must(t, s.SaveItem(1, "Thing", "", 0))
-	must(t, s.SaveFlows(110, t0.Add(-100*time.Hour), []poller.ItemFlow{{ItemID: 1, SoldLow: 900, SoldHigh: 900}}))
-	must(t, s.SaveFlows(110, t0.Add(-time.Hour), []poller.ItemFlow{{ItemID: 1, SoldLow: 1, SoldHigh: 1}}))
-	must(t, s.SaveSnapshot(110, t0, []poller.ItemStats{tier(1, 100, 300, 500, 100, 105)}))
-	if got, _ := s.InvestmentCandidates(110, 5, "", t0.Add(-24*time.Hour), 10); len(got) != 0 {
-		t.Errorf("got %+v: only 1 unit sold in the window out of 500", got)
+	for h := 4; h >= 1; h-- {
+		ts := t0.Add(-time.Duration(h) * time.Hour)
+		must(t, s.SaveSnapshot(110, ts, []poller.ItemStats{stat(1, 10, 10, 10, 100), stat(2, 10, 10, 10, 1000), stat(3, 10, 10, 10, 50)}))
+		must(t, s.SaveFlows(110, ts, []poller.ItemFlow{
+			{ItemID: 1, SoldLow: 30, SoldHigh: 99}, {ItemID: 2, SoldLow: 10, SoldHigh: 10},
+		}))
+	}
+	return s
+}
+
+func TestTurnoverIsTheUnitsThatLeftADayComparedWithTheStock(t *testing.T) {
+	s := turnoverMarket(t)
+	got, err := s.Turnover(110, t0.Add(-24*time.Hour))
+	must(t, err)
+	// item 1: 30 units an hour = 720 a day, out of an average stock of 100: 7.2 times the stock a day
+	// item 2: 10 an hour = 240 a day out of 1000: 0.24. Only the cautious (low) count is used: the high one includes expiry.
+	if len(got) != 2 || !(got[1] > 7.19 && got[1] < 7.21) || !(got[2] > 0.239 && got[2] < 0.241) {
+		t.Fatalf("turnover = %v, want item 1 at 7.2 and item 2 at 0.24, and none for item 3 (nothing left)", got)
+	}
+}
+
+func TestTurnoverLeavesOutSalesBeforeTheWindowAndOtherHouses(t *testing.T) {
+	s := turnoverMarket(t)
+	must(t, s.SaveFlows(110, t0.Add(-100*time.Hour), []poller.ItemFlow{{ItemID: 2, SoldLow: 99999, SoldHigh: 99999}}))
+	must(t, s.SaveFlows(113, t0.Add(-time.Hour), []poller.ItemFlow{{ItemID: 2, SoldLow: 99999, SoldHigh: 99999}}))
+	got, _ := s.Turnover(110, t0.Add(-24*time.Hour))
+	if got[2] > 0.25 {
+		t.Errorf("item 2 turnover = %v, want 0.24: only this house's flows in the window count", got[2])
+	}
+}
+
+func TestWithoutMeasuredSalesThereIsNoTurnover(t *testing.T) {
+	got, err := newStore(t).Turnover(110, t0)
+	must(t, err)
+	if len(got) != 0 {
+		t.Errorf("got %v, want none", got)
+	}
+}
+
+func TestAnItemSoldInSeveralVariantsIsNeverACandidate(t *testing.T) {
+	s := newStore(t)
+	must(t, s.SaveItem(1, "Willow Cape", "", 0))
+	must(t, s.SaveItem(2, "Linen Cloth", "", 0))
+	must(t, s.SaveItem(3, "Old Row", "", 0))
+	mixed := tier(1, 240, 3115, 40, 5, 250)
+	mixed.Variants = 20 // the cheapest of twenty different products: its price says nothing about the median
+	legacy := tier(3, 100, 300, 50, 10, 105)
+	legacy.Variants = 0 // a row stored before the variants were counted
+	must(t, s.SaveSnapshot(110, t0, []poller.ItemStats{mixed, tier(2, 100, 300, 500, 100, 105), legacy}))
+	got, err := s.InvestmentCandidates(110, 5, "", nil, 10)
+	must(t, err)
+	if len(got) != 1 || got[0].ItemID != 2 {
+		t.Fatalf("candidates %+v, want only the item sold in one variant", got)
 	}
 }

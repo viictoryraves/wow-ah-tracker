@@ -145,7 +145,7 @@ const en = {
   riskHigh: 'High',
   planDays: 'About {days} days to sell',
   planNote:
-    'Estimates from past prices, not financial advice. Prices change while you buy and while you wait to sell, so check the price in the game before buying a lot. Deposits are not counted (they come back if the auction sells). Risk is how often the market paid less than you need to break even after the cut, plus how long selling takes.',
+    'Estimates from past prices, not financial advice. Prices change while you buy and while you wait to sell, so check the price in the game before buying a lot. Deposits are not counted (they come back if the auction sells). Risk is how often the market paid less than you need to break even after the cut, plus how long selling takes. Only the most traded items are considered, and items sold in several variants (random suffixes) are left out because their prices are not comparable. The plan buys no more than the market can take, so a large budget may be left over.',
   // chart
   noHistory: 'No price history yet.',
   chartFigure: 'Price history. Use the left and right arrow keys to read each snapshot.',
@@ -300,7 +300,7 @@ const es: Record<Key, string> = {
   riskHigh: 'Alto',
   planDays: 'Unos {days} días para venderlo',
   planNote:
-    'Son estimaciones a partir de precios pasados, no asesoramiento financiero. Los precios cambian mientras compras y mientras esperas para vender, así que comprueba el precio en el juego antes de comprar mucho. No se cuentan los depósitos (se devuelven si la subasta se vende). El riesgo es cuántas veces el mercado pagó menos de lo que necesitas para no perder tras la comisión, más lo que tarda en venderse.',
+    'Son estimaciones a partir de precios pasados, no asesoramiento financiero. Los precios cambian mientras compras y mientras esperas para vender, así que comprueba el precio en el juego antes de comprar mucho. No se cuentan los depósitos (se devuelven si la subasta se vende). El riesgo es cuántas veces el mercado pagó menos de lo que necesitas para no perder tras la comisión, más lo que tarda en venderse. Solo se consideran los objetos más negociados, y se dejan fuera los que se venden en varias variantes (sufijos aleatorios) porque sus precios no son comparables. El plan no compra más de lo que el mercado puede absorber, así que puede sobrar parte de un presupuesto grande.',
   noHistory: 'Aún no hay historial de precios.',
   chartFigure: 'Historial de precios. Usa las flechas izquierda y derecha para leer cada captura.',
   chartTitle: 'Historial de precios',

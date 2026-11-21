@@ -56,3 +56,24 @@ func TestReduceTierOfASingleListingIsThatListing(t *testing.T) {
 		t.Errorf("tier = %d units at %d, want 1 at 5400", s.CheapQty, s.CheapAvg)
 	}
 }
+
+func TestReduceCountsTheVariantsOfAnItem(t *testing.T) {
+	stats := Reduce([]blizzard.Auction{
+		{ItemID: 1, Buyout: 100, Quantity: 1, Variant: "12743"},
+		{ItemID: 1, Buyout: 200, Quantity: 1, Variant: "12724"},
+		{ItemID: 1, Buyout: 300, Quantity: 1, Variant: "12724"}, // the same variant again
+		{ItemID: 2, Buyout: 100, Quantity: 5},                   // a plain item
+		{ItemID: 2, Buyout: 120, Quantity: 5},
+		{ItemID: 3, Buyout: 100, Quantity: 1},               // plain...
+		{ItemID: 3, Buyout: 100, Quantity: 1, Variant: "9"}, // ...and one with a bonus list: two products
+		{ItemID: 4, Buyout: 0, Quantity: 1, Variant: "5"},   // bid only: not a price, so not counted
+		{ItemID: 4, Buyout: 100, Quantity: 1, Variant: "6"},
+	})
+	got := map[int]int{}
+	for _, s := range stats {
+		got[s.ItemID] = s.Variants
+	}
+	if got[1] != 2 || got[2] != 1 || got[3] != 2 || got[4] != 1 {
+		t.Errorf("variants = %v, want item 1: 2, item 2: 1, item 3: 2, item 4: 1", got)
+	}
+}

@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -156,6 +158,9 @@ type Auction struct {
 	Buyout   int64 // total price in copper
 	Quantity int
 	TimeLeft string // SHORT (<30m), MEDIUM (<2h), LONG (<12h) or VERY_LONG
+	// Variant tells apart the products that share an item id: random suffixes and quality versions come as
+	// bonus lists and modifiers. "" for a plain item, and always for a commodity.
+	Variant string
 }
 
 // Ruleset is a WoW Forever ruleset (PvP, Normal, Roleplay, Roleplay PvP). Forever
@@ -188,6 +193,21 @@ func (c *Client) Rulesets(ctx context.Context, namespace string) ([]Ruleset, err
 	return out, nil
 }
 
+// variantKey names a product within an item id from its bonus lists and modifiers, in a fixed order. The drop
+// context is left out: it does not change what the item is.
+func variantKey(bonusLists []int, modifiers []string) string {
+	bonus := make([]string, len(bonusLists))
+	for i, b := range bonusLists {
+		bonus[i] = strconv.Itoa(b)
+	}
+	sort.Strings(bonus)
+	sort.Strings(modifiers)
+	if len(bonus) == 0 && len(modifiers) == 0 {
+		return ""
+	}
+	return strings.Join(bonus, ",") + "|" + strings.Join(modifiers, ",")
+}
+
 // RulesetAuctions fetches one Forever house. Each house has two documents:
 // regular listings (buyout is a total price) and commodities (stackables, priced
 // per unit). Commodities are converted to a total buyout so both read alike.
@@ -196,7 +216,12 @@ func (c *Client) RulesetAuctions(ctx context.Context, namespace string, rulesetI
 		Auctions []struct {
 			ID   int64 `json:"id"`
 			Item struct {
-				ID int `json:"id"`
+				ID         int   `json:"id"`
+				BonusLists []int `json:"bonus_lists"`
+				Modifiers  []struct {
+					Type  int `json:"type"`
+					Value int `json:"value"`
+				} `json:"modifiers"`
 			} `json:"item"`
 			Buyout    int64  `json:"buyout"`
 			UnitPrice int64  `json:"unit_price"`
@@ -218,7 +243,14 @@ func (c *Client) RulesetAuctions(ctx context.Context, namespace string, rulesetI
 		if commodities {
 			buyout = a.UnitPrice * int64(a.Quantity)
 		}
-		out = append(out, Auction{ID: a.ID, ItemID: a.Item.ID, Buyout: buyout, Quantity: a.Quantity, TimeLeft: a.TimeLeft})
+		var mods []string
+		for _, m := range a.Item.Modifiers {
+			mods = append(mods, fmt.Sprintf("%d:%d", m.Type, m.Value))
+		}
+		out = append(out, Auction{
+			ID: a.ID, ItemID: a.Item.ID, Buyout: buyout, Quantity: a.Quantity, TimeLeft: a.TimeLeft,
+			Variant: variantKey(a.Item.BonusLists, mods),
+		})
 	}
 	return out, res.LastModified, nil
 }

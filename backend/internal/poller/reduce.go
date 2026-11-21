@@ -17,14 +17,18 @@ type ItemStats struct {
 	// and their average price (rounded up). It says how many units a buyer can take at about the lowest price.
 	CheapQty int
 	CheapAvg int64
+	// Variants is how many different products (random suffixes, quality versions) share the item id among the
+	// listings counted. With more than one, the lowest and the typical price belong to different products.
+	Variants int
 }
 
 // CheapTierPct is how far above the lowest price a listing may be and still count as part of the cheap tier.
 const CheapTierPct = 10
 
 type listing struct {
-	unit int64
-	qty  int
+	unit    int64
+	qty     int
+	variant string
 }
 
 // Reduce collapses raw auctions into per-item stats. Listings without a buyout
@@ -36,14 +40,16 @@ func Reduce(auctions []blizzard.Auction) []ItemStats {
 		if a.Buyout <= 0 || a.Quantity <= 0 {
 			continue
 		}
-		byItem[a.ItemID] = append(byItem[a.ItemID], listing{unit: a.Buyout / int64(a.Quantity), qty: a.Quantity})
+		byItem[a.ItemID] = append(byItem[a.ItemID], listing{unit: a.Buyout / int64(a.Quantity), qty: a.Quantity, variant: a.Variant})
 	}
 	out := make([]ItemStats, 0, len(byItem))
 	for id, ls := range byItem {
 		sort.Slice(ls, func(i, j int) bool { return ls[i].unit < ls[j].unit })
 		var total int
 		var sum int64
+		variants := map[string]bool{}
 		for _, l := range ls {
+			variants[l.variant] = true
 			total += l.qty
 			sum += l.unit * int64(l.qty)
 		}
@@ -70,7 +76,7 @@ func Reduce(auctions []blizzard.Auction) []ItemStats {
 		}
 		out = append(out, ItemStats{
 			ItemID: id, Min: ls[0].unit, Median: median, Avg: sum / int64(total), Quantity: total,
-			CheapQty: tierQty, CheapAvg: (tierSum + int64(tierQty) - 1) / int64(tierQty),
+			CheapQty: tierQty, CheapAvg: (tierSum + int64(tierQty) - 1) / int64(tierQty), Variants: len(variants),
 		})
 	}
 	return out
