@@ -31,6 +31,7 @@ type fakeSource struct {
 	vendor           map[int]int64    // what a vendor pays, by item
 	class            map[int]category // category by item; Trade Goods when absent
 	spanish          map[int]string   // Spanish name by item; the category then comes in Spanish too
+	itemFaults       map[int]bool     // items whose lookup fails with a server error (not "not found")
 	infoCalls        int
 }
 
@@ -87,9 +88,15 @@ func (f *fakeSource) ItemInfo(ctx context.Context, _ string, id int) (blizzard.I
 	f.mu.Lock()
 	f.infoCalls++
 	f.mu.Unlock()
+	f.mu.Lock()
+	fault := f.itemFaults[id]
+	f.mu.Unlock()
+	if fault {
+		return blizzard.ItemInfo{}, &blizzard.StatusError{Code: 500}
+	}
 	n, ok := f.names[id]
 	if !ok {
-		return blizzard.ItemInfo{}, errors.New("404")
+		return blizzard.ItemInfo{}, notFound()
 	}
 	info := blizzard.ItemInfo{Name: n, Icon: "https://icons/" + n + ".jpg", VendorSell: f.vendor[id], ClassID: 7, ClassName: "Trade Goods"}
 	if c, ok := f.class[id]; ok {
@@ -605,6 +612,115 @@ func TestFillItemNamesSavesWhatItCanAndSkipsFailures(t *testing.T) {
 	res, _ := st.SearchItems(110, store.ItemQuery{Query: "linen", Limit: 10})
 	if len(res) != 1 || res[0].Icon != "https://icons/Linen Vest.jpg" {
 		t.Fatalf("want the named item searchable with its icon, got %+v", res)
+	}
+}
+
+// queueSource lists items 101 (the most valuable), 102 and 103 in house 110, so item names are looked up in that order.
+func queueSource() *fakeSource {
+	src := source()
+	src.houseAuctions = map[int][]blizzard.Auction{110: {
+		{ItemID: 101, Buyout: 90000, Quantity: 1}, {ItemID: 102, Buyout: 80000, Quantity: 1}, {ItemID: 103, Buyout: 100, Quantity: 1},
+	}}
+	src.houseCommodities = nil
+	return src
+}
+
+func TestItemsBlizzardDoesNotKnowDoNotBlockTheOnesBehindThem(t *testing.T) {
+	src := queueSource()
+	src.names = map[int]string{103: "Linen Scrap"} // 101 and 102 are not in the static data
+	ing, st := setup(t, src)
+	ctx := context.Background()
+	if _, err := ing.PollRealm(ctx, pvp()); err != nil {
+		t.Fatal(err)
+	}
+	for round := 1; round <= 2; round++ { // a batch of two: the first round tries the two unknown ones
+		if err := ing.FillItemNames(ctx, 2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, _ := st.SearchItems(110, store.ItemQuery{Query: "scrap", Limit: 10})
+	if len(res) != 1 {
+		t.Fatalf("got %+v, want item 103 named in the second round instead of the same two tried again", res)
+	}
+	if src.infoCalls != 3 {
+		t.Errorf("%d lookups, want 3 (101 and 102 once, then 103)", src.infoCalls)
+	}
+}
+
+func TestItemsBlizzardDoesNotKnowAreAskedAgainAfterADay(t *testing.T) {
+	src := queueSource()
+	ing, st := setup(t, src)
+	clock := t0
+	ing.now = func() time.Time { return clock }
+	ctx := context.Background()
+	if _, err := ing.PollRealm(ctx, pvp()); err != nil {
+		t.Fatal(err)
+	}
+	if err := ing.FillItemNames(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	calls := src.infoCalls                        // 101, 102 and 103, all unknown
+	src.names = map[int]string{101: "Silk Scrap"} // a patch added it to the static data
+	clock = clock.Add(23 * time.Hour)
+	if err := ing.FillItemNames(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	if src.infoCalls != calls {
+		t.Errorf("asked again after 23 hours (%d -> %d calls)", calls, src.infoCalls)
+	}
+	clock = clock.Add(2 * time.Hour)
+	if err := ing.FillItemNames(ctx, 10); err != nil {
+		t.Fatal(err)
+	}
+	if res, _ := st.SearchItems(110, store.ItemQuery{Query: "silk", Limit: 10}); len(res) != 1 {
+		t.Fatalf("got %+v, want item 101 named once a day passed", res)
+	}
+}
+
+func TestAServerErrorOnAnItemIsRetriedNextRound(t *testing.T) {
+	src := queueSource()
+	src.names = map[int]string{101: "Silk Scrap"}
+	src.itemFaults = map[int]bool{101: true}
+	ing, st := setup(t, src)
+	ctx := context.Background()
+	if _, err := ing.PollRealm(ctx, pvp()); err != nil {
+		t.Fatal(err)
+	}
+	if err := ing.FillItemNames(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	src.mu.Lock()
+	delete(src.itemFaults, 101) // Blizzard recovers
+	src.mu.Unlock()
+	if err := ing.FillItemNames(ctx, 1); err != nil {
+		t.Fatal(err)
+	}
+	if res, _ := st.SearchItems(110, store.ItemQuery{Query: "silk", Limit: 10}); len(res) != 1 {
+		t.Fatalf("got %+v, want item 101 named once Blizzard answered: a server error says nothing about the item", res)
+	}
+}
+
+func TestSpanishNamesAreNotBlockedByItemsBlizzardDoesNotKnow(t *testing.T) {
+	src := queueSource()
+	src.names = map[int]string{103: "Linen Scrap"}
+	src.spanish = map[int]string{103: "Retal de lino"}
+	ing, st := setup(t, src)
+	ctx := context.Background()
+	if _, err := ing.PollRealm(ctx, pvp()); err != nil {
+		t.Fatal(err)
+	}
+	for id, name := range map[int]string{101: "Silk Scrap", 102: "Wool Scrap", 103: "Linen Scrap"} { // named before Spanish existed
+		st.SaveItem(id, name, "", 0)
+		st.SaveItemClass(id, 7, "Trade Goods")
+	}
+	for round := 1; round <= 2; round++ {
+		if err := ing.FillSpanishNames(ctx, 2); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, _ := st.SearchItems(110, store.ItemQuery{Query: "retal", Lang: "es", Limit: 10})
+	if len(res) != 1 || res[0].Name != "Retal de lino" {
+		t.Fatalf("got %+v, want the Spanish name of item 103, reached in the second round", res)
 	}
 }
 

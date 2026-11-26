@@ -113,7 +113,11 @@ Facts that shaped the design (found by probing and from Blizzard's docs):
   5 s. Later than that: base interval. Because it uses the **earliest** house, polling stays fast until the slowest
   house has the new hour.
 - **Maintenance** (`maintain`) runs in its own goroutine: item names/icons/vendor prices/categories (500 per round,
-  woken by new snapshots and every 5 minutes) and retention. It cannot delay a poll (decision D-6).
+  woken by new snapshots and every 5 minutes) and retention. It cannot delay a poll (decision D-6). An item the
+  static data answers 404 for (most of the ids still waiting for a name when this was found: the live auctions hold many
+  Blizzard has no record of) is remembered in memory (`Ingester.unknown`) and not asked again for 24 hours, so those items do
+  not head the queue of every round and starve the ones behind them; any other failure is retried in the next round.
+  The queues are read with `limit + len(unknown)` rows so a full batch is always left after skipping.
 - The previous snapshot of each house is kept **in memory** to compute flows; a restart skips one comparison.
 
 ### 5.2 `poller`: pure statistics (FR-1.4, FR-2.7, FR-5.*)

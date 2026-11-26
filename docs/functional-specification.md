@@ -49,7 +49,7 @@ One user: a Forever player on a Mac who wants to watch prices.
 | FR-1.7 | A ruleset whose houses return no data is checked again every hour and reported once in the log. | ✅ |
 | FR-1.8 | One failing house never prevents the others from being stored. | ✅ |
 | FR-1.9 | Snapshots older than the retention period (30 days, never more) are deleted automatically. | ✅ |
-| FR-1.10 | Item names, icons, vendor prices, categories and kinds (commodity or single) are looked up in the background, in batches, without delaying polling. Names and categories are kept in English and in Spanish (Spain), from the same Blizzard request; items named before Spanish existed are backfilled in the background. | ✅ |
+| FR-1.10 | Item names, icons, vendor prices, categories and kinds (commodity or single) are looked up in the background, in batches, without delaying polling. Names and categories are kept in English and in Spanish (Spain), from the same Blizzard request; items named before Spanish existed are backfilled in the background. Items Blizzard has no record of are left alone for a day instead of being asked about every round, so they cannot hold up the others. | ✅ |
 | FR-1.11 | Which rulesets are tracked is configurable; PvP is the default because each ruleset adds about 20,000 stored rows per hour. | ✅ |
 | FR-1.12 | The house IDs of each ruleset come from a fixed mapping inferred from live data, because Blizzard does not say which house belongs to which ruleset. PvP and Normal are well supported, Roleplay and Roleplay PvP less so. | 🟡 |
 

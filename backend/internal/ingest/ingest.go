@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net/http"
 	"sync"
 	"time"
 
@@ -70,8 +71,13 @@ type Ingester struct {
 	lastMod   map[int]time.Time // per house, to skip unchanged auction houses
 	skipUntil map[int]time.Time // rulesets without auction data: when to ask again
 	previous  map[int]snapshot  // per house, the listings of the last snapshot, to measure what sold
+	unknown   map[int]time.Time // items Blizzard's static data has no record of: when it said so
 	fresh     chan struct{}     // signalled when a snapshot is stored, so item names are looked up promptly
 }
+
+// unknownRetry is how long an item Blizzard has no record of is left alone before it is asked about again
+// (a patch can add it). Without it the same hopeless items head the queue of every round and block the rest.
+const unknownRetry = 24 * time.Hour
 
 // snapshot is every listing of a house at the moment Blizzard last published it.
 type snapshot struct {
@@ -82,7 +88,8 @@ type snapshot struct {
 func New(src Source, st *store.Store, dynamicNS, staticNS string) *Ingester {
 	return &Ingester{
 		src: src, st: st, dynamicNS: dynamicNS, staticNS: staticNS, now: time.Now,
-		lastMod: map[int]time.Time{}, skipUntil: map[int]time.Time{}, previous: map[int]snapshot{}, fresh: make(chan struct{}, 1),
+		lastMod: map[int]time.Time{}, skipUntil: map[int]time.Time{}, previous: map[int]snapshot{}, unknown: map[int]time.Time{},
+		fresh: make(chan struct{}, 1),
 	}
 }
 
@@ -265,17 +272,18 @@ func (i *Ingester) Cleanup(retentionDays int) (int64, error) {
 // prices but no complete item record yet. A failure on one item does not stop
 // the others.
 func (i *Ingester) FillItemNames(ctx context.Context, limit int) error {
-	ids, err := i.st.ItemsMissingName(limit)
+	ids, err := i.st.ItemsMissingName(limit + i.unknownCount())
 	if err != nil {
 		return err
 	}
-	for _, id := range ids {
+	for _, id := range i.askable(ids, limit) {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		info, err := i.src.ItemInfo(ctx, i.staticNS, id)
 		if err != nil {
-			continue // retried next cycle
+			i.noteLookupFailure(id, err)
+			continue // retried next cycle, unless Blizzard does not know the item
 		}
 		if err := i.st.SaveItem(id, info.Name, info.Icon, info.VendorSell); err != nil {
 			return err
@@ -290,21 +298,62 @@ func (i *Ingester) FillItemNames(ctx context.Context, limit int) error {
 	return nil
 }
 
+// unknownCount is how many items are being left alone; asking the store for that many extra rows guarantees a
+// full batch of items worth asking about.
+func (i *Ingester) unknownCount() int {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	return len(i.unknown)
+}
+
+// askable keeps the first limit of ids that Blizzard was not recently found to have no record of.
+func (i *Ingester) askable(ids []int, limit int) []int {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	now := i.now()
+	var out []int
+	for _, id := range ids {
+		if at, skip := i.unknown[id]; skip {
+			if now.Sub(at) < unknownRetry {
+				continue
+			}
+			delete(i.unknown, id)
+		}
+		if out = append(out, id); len(out) == limit {
+			break
+		}
+	}
+	return out
+}
+
+// noteLookupFailure remembers an item the static data has no record of (404). Any other failure (a timeout, a
+// server error) says nothing about the item and is simply retried in the next round.
+func (i *Ingester) noteLookupFailure(id int, err error) {
+	var se *blizzard.StatusError
+	if !errors.As(err, &se) || se.Code != http.StatusNotFound {
+		return
+	}
+	i.mu.Lock()
+	i.unknown[id] = i.now()
+	i.mu.Unlock()
+}
+
 // FillSpanishNames fetches the Spanish names of up to limit items that were named before Spanish existed.
 // New items get both languages from the same request in FillItemNames, so this only backfills. An item
 // Blizzard has no Spanish text for is marked as done and keeps its English name.
 func (i *Ingester) FillSpanishNames(ctx context.Context, limit int) error {
-	ids, err := i.st.ItemsMissingSpanish(limit)
+	ids, err := i.st.ItemsMissingSpanish(limit + i.unknownCount())
 	if err != nil {
 		return err
 	}
-	for _, id := range ids {
+	for _, id := range i.askable(ids, limit) {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		info, err := i.src.ItemInfo(ctx, i.staticNS, id)
 		if err != nil {
-			continue // retried next cycle
+			i.noteLookupFailure(id, err)
+			continue // retried next cycle, unless Blizzard does not know the item
 		}
 		if err := i.st.SaveItemSpanish(id, info.NameES, info.ClassNameES); err != nil {
 			return err
