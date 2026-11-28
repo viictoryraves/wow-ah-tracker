@@ -1229,9 +1229,11 @@ describe('the investment planner on the front page', () => {
 describe('pro mode', () => {
   const proSwitch = () => screen.getByRole('switch', { name: /^(pro mode|modo pro)$/i })
 
-  it('has a switch in the header, off at first', async () => {
+  it('has its switch in the investment planner, off at first, and not in the header', async () => {
     await renderApp()
-    expect(proSwitch()).toHaveAttribute('aria-checked', 'false')
+    const planner = screen.getByRole('region', { name: /investment planner/i })
+    expect(within(planner).getByRole('switch', { name: /^pro mode$/i })).toHaveAttribute('aria-checked', 'false')
+    expect(within(screen.getByRole('banner')).queryByRole('switch')).not.toBeInTheDocument()
   })
 
   it('is remembered for the next visit', async () => {
@@ -1249,6 +1251,16 @@ describe('pro mode', () => {
     expect(proSwitch()).toHaveAttribute('aria-checked', 'true')
   })
 
+  it('asks for the pro plan once it is on', async () => {
+    const { user, calls } = await renderApp({
+      '/api/plan?realm=110&budget=5000000&mode=pro': { mode: 'pro', budget: 5_000_000, spent: 0, unspent: 5_000_000, revenue: 0, profit: 0, returnPct: 0, cutPercent: 5, picks: [] },
+    })
+    await user.click(proSwitch())
+    await user.type(screen.getByLabelText(/^gold$/i), '500')
+    await user.click(screen.getByRole('button', { name: /find the best buys/i }))
+    await waitFor(() => expect(calls).toContain('/api/plan?realm=110&budget=5000000&mode=pro'))
+  })
+
   it('leads the item window with the technical signal instead of the verdict', async () => {
     localStorage.setItem('pro', '1')
     const { user } = await renderApp()
@@ -1257,16 +1269,15 @@ describe('pro mode', () => {
     expect(screen.getByRole('region', { name: /technical analysis/i })).toBeInTheDocument()
   })
 
-  it('switches the item window between the verdict and the signal without asking the server again', async () => {
-    const { user, calls } = await renderApp()
+  it('follows the switch of the planner in the item window', async () => {
+    const { user } = await renderApp()
+    await user.click(proSwitch())
+    await pickLinen(user)
+    expect(await screen.findByRole('status')).toHaveTextContent(/buy signal/i)
+    await user.click(screen.getByRole('link', { name: /wow auction prices/i }))
+    await user.click(await screen.findByRole('switch', { name: /^pro mode$/i }))
     await pickLinen(user)
     expect(await screen.findByRole('status')).toHaveTextContent(/good time to buy/i)
-    const asked = calls.filter((c) => c.includes('/insights')).length
-    await user.click(proSwitch())
-    expect(screen.getByRole('status')).toHaveTextContent(/buy signal/i)
-    await user.click(proSwitch())
-    expect(screen.getByRole('status')).toHaveTextContent(/good time to buy/i)
-    expect(calls.filter((c) => c.includes('/insights')).length).toBe(asked)
   })
 
   it('names the switch in Spanish too', async () => {

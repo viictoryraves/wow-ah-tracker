@@ -291,12 +291,12 @@ never through a shell.
   written in words (`riskLow/Medium/High`) as well as a number, and the table scrolls sideways on a phone. Picking an
   item calls `openItem`, which searches for its name and selects it.
 - **Pro mode:** `Page` holds `pro` (`initialPro`/`savePro` in `pro.ts`, localStorage `pro` = `1`/`0`, off when absent or when
-  storage is blocked) and passes it down. `ProSwitch` is a `role="switch"` button (`aria-checked`, named "Pro mode") in
-  `.header-tools` beside `LanguageSwitch`; that container is also exempt from the click-outside close, so the details stay
-  open. The insights always carry `technical`, so toggling re-renders the panel without a request: in pro mode
-  `InsightsPanel` maps the signal to the verdict styles (`SIGNAL_VERDICT`) for the headline and adds
-  `TechnicalSection`. `InvestmentPlanner` takes `pro`, sends `mode=pro`, adds the RSI and volume cells
-  (`TechnicalCells`, zone words shared through `zones.ts`) and asks again when `pro` changes (`run` depends on it).
+  storage is blocked) and passes it down. `ProSwitch` is a `role="switch"` button (`aria-checked`, named "Pro mode") in the
+  header row of the `InvestmentPlanner` card (`pro` and `onProChange` props), so it is only on screen on the front page;
+  the item window and the inventory read the same state. The insights always carry `technical`, so a pro item window
+  needs no extra request: in pro mode `InsightsPanel` takes the headline from `adviceOf(insights, pro)` (the signal in
+  the look of the verdicts) and adds `TechnicalSection`. `InvestmentPlanner` sends `mode=pro`, adds the RSI and volume
+  cells (`TechnicalCells`, zone words shared through `zones.ts`) and asks again when `pro` changes (`run` depends on it).
 - **Inventory:** a purchase is `Holding {id, realm, itemId, quantity, unitPrice}` (`holdings.ts`; copper per unit; one
   entry per purchase, so the same item bought twice is two entries). `useInventory` loads it from localStorage `inventory`
   (`loadHoldings` keeps only entries with whole numbers in range and unique ids, so hand-edited or corrupted data cannot
@@ -315,7 +315,7 @@ never through a shell.
   (`clearResults` also drops any search still in flight) and keeps the market.
 - **Details panel:** `closeDetails` refocuses the open `.result` button, then clears the selection (which also drops
   `item` from the address); a window `keydown` listener for Escape and a document `pointerdown` listener (ignoring targets inside `.details`,
-  `.result` or `.header-tools`, and not moving focus) are installed only while an item is selected. In the
+  `.result` or `.lang-switch`, and not moving focus) are installed only while an item is selected. In the
   two-column layout the panel is `sticky` with `max-height: 100vh - 32px` and its own `overflow-y`.
 - **Prices:** the `Money` component splits copper into g/s/c and draws a `.coin` span per part, with the unit letter in
   `sr-only` text. The coins are Blizzard's `inv_misc_coin_01/03/05` icons from `render.worldofwarcraft.com` (the host
@@ -402,3 +402,4 @@ never through a shell.
 | 2026-11-28 | Added the `technical` package (RSI and volume signals), `technical` in the insights and `mode=pro` in the plan; the Pro switch, the technical section and the planner columns in the frontend. |
 | 2026-11-28 | Added `/api/valuation` and `Store.ItemRefs`, and moved the insights analysis into `server.analyse`. |
 | 2026-11-28 | Added the inventory (frontend `holdings.ts`, `Inventory`, `AddToInventory`, shared `coins.ts`, `CoinInputs`, `advice.ts`). |
+| 2026-11-28 | The Pro switch moved from the header into the investment planner card. |

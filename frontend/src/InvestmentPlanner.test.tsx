@@ -21,12 +21,14 @@ function mockPlan(body: unknown, status = 200) {
 
 afterEach(() => vi.unstubAllGlobals())
 
-function renderPlanner(props: { realm?: number; lang?: Lang; pro?: boolean; onOpenItem?: (id: number, name: string) => void } = {}) {
-  const { lang = 'en', realm = 110, pro = false, onOpenItem = () => {} } = props
+function renderPlanner(
+  props: { realm?: number; lang?: Lang; pro?: boolean; onProChange?: (pro: boolean) => void; onOpenItem?: (id: number, name: string) => void } = {},
+) {
+  const { lang = 'en', realm = 110, pro = false, onProChange = () => {}, onOpenItem = () => {} } = props
   const user = userEvent.setup()
   const tree = (pro: boolean) => (
     <I18nProvider lang={lang} setLang={() => {}}>
-      <InvestmentPlanner realm={realm} pro={pro} onOpenItem={onOpenItem} />
+      <InvestmentPlanner realm={realm} pro={pro} onProChange={onProChange} onOpenItem={onOpenItem} />
     </I18nProvider>
   )
   const view = render(tree(pro))
@@ -246,6 +248,25 @@ describe('InvestmentPlanner', () => {
   describe('pro mode', () => {
     const technical = { rsi: 24.3, rsiZone: 'oversold', volumeRatio: 1.42, volumeConfirms: true, signal: 'buy' }
     const proPlan = (over: Record<string, unknown> = {}) => plan({ mode: 'pro', picks: [pick({ technical })], ...over })
+
+    it('has the Pro switch in the planner itself, off unless pro mode is on', () => {
+      const { unmount } = renderPlanner()
+      const planner = screen.getByRole('region', { name: /investment planner/i })
+      expect(within(planner).getByRole('switch', { name: /pro mode/i })).toHaveAttribute('aria-checked', 'false')
+      unmount()
+      renderPlanner({ pro: true })
+      expect(screen.getByRole('switch', { name: /pro mode/i })).toHaveAttribute('aria-checked', 'true')
+    })
+
+    it('turns pro mode on and off from the planner', async () => {
+      const onProChange = vi.fn()
+      const { user, setPro } = renderPlanner({ onProChange })
+      await user.click(screen.getByRole('switch', { name: /pro mode/i }))
+      expect(onProChange).toHaveBeenLastCalledWith(true)
+      setPro(true)
+      await user.click(screen.getByRole('switch', { name: /pro mode/i }))
+      expect(onProChange).toHaveBeenLastCalledWith(false)
+    })
 
     it('asks for the pro plan, and the standard one otherwise', async () => {
       const fetchMock = mockPlan(proPlan())

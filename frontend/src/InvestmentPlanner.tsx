@@ -7,6 +7,7 @@ import type { Plan, Technical } from './api'
 import { formatCount, formatDecimal, formatPercent } from './format'
 import { useI18n } from './i18nContext'
 import { Money } from './Money'
+import { ProSwitch } from './ProSwitch'
 import { ZONE_LABELS } from './zones'
 
 // Risk is shown in words as well as a number, so it never relies on colour alone.
@@ -16,7 +17,8 @@ const MEDIUM_RISK_PCT = 35
 interface Props {
   realm: number | undefined
   /** Pro mode: only items with a technical buy signal, each with the RSI and volume behind it. */
-  pro?: boolean
+  pro: boolean
+  onProChange: (pro: boolean) => void
   onOpenItem: (id: number, name: string) => void
 }
 
@@ -44,7 +46,7 @@ function TechnicalCells({ technical: ta }: { technical?: Technical }) {
 type State = { kind: 'idle' } | { kind: 'loading' } | { kind: 'error' } | { kind: 'invalid' } | { kind: 'done'; plan: Plan }
 
 /** Takes an amount of gold and lists the best items to buy with it, what to expect from selling them, and the risk. */
-export function InvestmentPlanner({ realm, pro = false, onOpenItem }: Props) {
+export function InvestmentPlanner({ realm, pro, onProChange, onOpenItem }: Props) {
   const { lang, t, tn } = useI18n()
   const headingId = useId()
   const [amount, setAmount] = useState<Coins>(NO_COINS)
@@ -92,7 +94,10 @@ export function InvestmentPlanner({ realm, pro = false, onOpenItem }: Props) {
 
   return (
     <section className="card planner" aria-labelledby={headingId}>
-      <h2 id={headingId}>{t('planTitle')}</h2>
+      <div className="planner-head">
+        <h2 id={headingId}>{t('planTitle')}</h2>
+        <ProSwitch pro={pro} onChange={onProChange} />
+      </div>
       <p className="muted">{t(pro ? 'planIntroPro' : 'planIntro')}</p>
       <form onSubmit={submit} className="coin-form">
         <CoinInputs legend={t('planBudget')} value={amount} onChange={setAmount} goldPlaceholder={t('planBudgetPlaceholder')} />

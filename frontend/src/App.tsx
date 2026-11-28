@@ -14,7 +14,6 @@ import { useInventory } from './holdings'
 import { Inventory } from './Inventory'
 import { InvestmentPlanner } from './InvestmentPlanner'
 import { initialPro, savePro } from './pro'
-import { ProSwitch } from './ProSwitch'
 import { PriceChart } from './PriceChart'
 import { factionKey, realmOfMarket } from './realms'
 
@@ -335,7 +334,7 @@ function Page({ pollMs = STATUS_POLL_MS, now = Date.now }: Props) {
       if (e.key === 'Escape' && !['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) closeDetails()
     }
     const onPointer = (e: PointerEvent) => {
-      if (!(e.target as HTMLElement).closest('.details, .result, .header-tools')) setSelected(undefined)
+      if (!(e.target as HTMLElement).closest('.details, .result, .lang-switch')) setSelected(undefined)
     }
     window.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', onPointer)
@@ -373,10 +372,7 @@ function Page({ pollMs = STATUS_POLL_MS, now = Date.now }: Props) {
   return (
     <div className="page">
       <header>
-        <div className="header-tools">
-          <ProSwitch pro={pro} onChange={changePro} />
-          <LanguageSwitch />
-        </div>
+        <LanguageSwitch />
         <h1>
           <a href="/" onClick={goHome}>
             <img src="/logo.svg" alt="" width={56} height={56} className="emblem" />
@@ -494,7 +490,7 @@ function Page({ pollMs = STATUS_POLL_MS, now = Date.now }: Props) {
                   onChangeQuantity={inventory.changeQuantity}
                   onOpenItem={openItem}
                 />
-                <InvestmentPlanner key={realm} realm={realm} pro={pro} onOpenItem={openItem} />
+                <InvestmentPlanner key={realm} realm={realm} pro={pro} onProChange={changePro} onOpenItem={openItem} />
               </>
             )}
             {searching && <p className="muted hint">{t('searching')}</p>}
