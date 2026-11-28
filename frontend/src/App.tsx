@@ -9,6 +9,9 @@ import { useI18n } from './i18nContext'
 import type { Key, Lang } from './i18n'
 import { Money } from './Money'
 import { InsightsPanel } from './InsightsPanel'
+import { AddToInventory } from './AddToInventory'
+import { useInventory } from './holdings'
+import { Inventory } from './Inventory'
 import { InvestmentPlanner } from './InvestmentPlanner'
 import { initialPro, savePro } from './pro'
 import { ProSwitch } from './ProSwitch'
@@ -72,6 +75,7 @@ export function App(props: Props = {}) {
 }
 
 function Page({ pollMs = STATUS_POLL_MS, now = Date.now }: Props) {
+  const inventory = useInventory()
   const [pro, setPro] = useState(initialPro)
   const changePro = useCallback((next: boolean) => {
     setPro(next)
@@ -481,6 +485,15 @@ function Page({ pollMs = STATUS_POLL_MS, now = Date.now }: Props) {
                     </>
                   )}
                 </section>
+                <Inventory
+                  realm={realm}
+                  holdings={inventory.holdings}
+                  refreshKey={refreshKey}
+                  pro={pro}
+                  onRemove={inventory.remove}
+                  onChangeQuantity={inventory.changeQuantity}
+                  onOpenItem={openItem}
+                />
                 <InvestmentPlanner key={realm} realm={realm} pro={pro} onOpenItem={openItem} />
               </>
             )}
@@ -554,6 +567,10 @@ function Page({ pollMs = STATUS_POLL_MS, now = Date.now }: Props) {
               <p className="now">
                 <span className="muted">{t(selected.current ? 'lowestNow' : 'lastPriceSeen')}</span> <strong><Money copper={selected.min} /></strong>
               </p>
+
+              {realm !== undefined && (
+                <AddToInventory key={`${selected.id}:${realm}`} item={selected} realm={realm} onAdd={inventory.add} />
+              )}
 
               {currentInsights && <InsightsPanel insights={currentInsights} pro={pro} />}
 

@@ -3,37 +3,9 @@ import { formatCount, formatDecimal, formatPct, formatPercent } from './format'
 import { useI18n } from './i18nContext'
 import type { Key, Lang } from './i18n'
 import { Money } from './Money'
-import type { Demand, DemandLevel, Insights, Signal, Technical, Verdict } from './api'
+import { adviceOf, VERDICT_ICONS } from './advice'
+import type { Demand, DemandLevel, Insights, Technical } from './api'
 import { ZONE_LABELS } from './zones'
-
-const LABELS: Record<Verdict, Key> = {
-  'good-buy': 'verdictGoodBuy',
-  'good-sell': 'verdictGoodSell',
-  neutral: 'verdictNeutral',
-  'insufficient-data': 'verdictNoData',
-}
-
-const ICONS: Record<Verdict, string> = {
-  'good-buy': '▼',
-  'good-sell': '▲',
-  neutral: '●',
-  'insufficient-data': 'ⓘ',
-}
-
-// In pro mode the technical signal takes the place of the verdict, with the same words, colours and icons.
-const SIGNAL_VERDICT: Record<Signal, Verdict> = {
-  buy: 'good-buy',
-  sell: 'good-sell',
-  hold: 'neutral',
-  unknown: 'insufficient-data',
-}
-
-const SIGNAL_LABELS: Record<Signal, Key> = {
-  buy: 'signalBuy',
-  sell: 'signalSell',
-  hold: 'signalHold',
-  unknown: 'signalUnknown',
-}
 
 const DEMAND_LABELS: Record<DemandLevel, Key> = {
   high: 'demandHigh',
@@ -116,14 +88,14 @@ function TechnicalSection({ technical: ta }: { technical: Technical }) {
 
 export function InsightsPanel({ insights: i, pro = false }: { insights: Insights; pro?: boolean }) {
   const { lang, t, tn } = useI18n()
+  const advice = adviceOf(i, pro)
   const pct = (n: number | null) => formatPct(n, lang)
   const cut = formatPercent(i.cutPercent, lang)
   const commodity = i.commodity === true
   return (
     <section aria-label={t('insights')}>
-      <p role="status" className="verdict" data-verdict={pro ? SIGNAL_VERDICT[i.technical.signal] : i.verdict}>
-        <span aria-hidden="true">{ICONS[pro ? SIGNAL_VERDICT[i.technical.signal] : i.verdict]}</span>{' '}
-        {t(pro ? SIGNAL_LABELS[i.technical.signal] : LABELS[i.verdict])}
+      <p role="status" className="verdict" data-verdict={advice.verdict}>
+        <span aria-hidden="true">{VERDICT_ICONS[advice.verdict]}</span> {t(advice.label)}
       </p>
       {pro && <TechnicalSection technical={i.technical} />}
 

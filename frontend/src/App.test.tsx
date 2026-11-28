@@ -1275,3 +1275,101 @@ describe('pro mode', () => {
     expect(screen.getByRole('switch', { name: /^modo pro$/i })).toBeInTheDocument()
   })
 })
+
+describe('inventory', () => {
+  const kept = (over: Record<string, unknown> = {}) => ({ id: 1, realm: 110, itemId: 7, quantity: 100, unitPrice: 1010, ...over })
+  const valued = (over: Record<string, unknown> = {}) => [
+    { id: 7, name: 'Linen Cloth', icon: '', insights: { ...insights, netAtListPrice: 2850, cutPercent: 5, ...over } },
+  ]
+  const VALUATION = '/api/valuation?realm=110&ids=7'
+  const keep = (...lots: unknown[]) => localStorage.setItem('inventory', JSON.stringify(lots))
+  const inventoryCard = () => screen.getByRole('region', { name: /^inventory$/i })
+  const homeLink = () => screen.getByRole('link', { name: /wow auction prices/i })
+
+  it('starts empty on the front page, and says how to add something', async () => {
+    await renderApp()
+    expect(within(inventoryCard()).getByText(/inventory is empty/i)).toBeInTheDocument()
+  })
+
+  it('lists what was kept, valued in the market that is open', async () => {
+    keep(kept())
+    const { calls } = await renderApp({ [VALUATION]: valued() })
+    const row = (await within(inventoryCard()).findByRole('button', { name: 'Linen Cloth' })).closest('tr')!
+    expect(row).toHaveTextContent('18g 40s') // 100 bought at 10s 10c, worth 28s 50c each after the cut
+    expect(calls).toContain(VALUATION)
+  })
+
+  it('shows only what was bought in the market that is open', async () => {
+    keep(kept({ id: 2, realm: 113, itemId: 9 }))
+    const { calls } = await renderApp()
+    expect(within(inventoryCard()).getByText(/inventory is empty/i)).toBeInTheDocument()
+    expect(calls.filter((c) => c.startsWith('/api/valuation'))).toEqual([])
+  })
+
+  it('records a purchase from the item window and finds it on the front page', async () => {
+    const { user } = await renderApp({ [VALUATION]: valued() })
+    await pickLinen(user)
+    await user.click(await screen.findByRole('button', { name: /^add to inventory$/i }))
+    // the lowest price now is offered: 1g 23s 45c
+    expect(screen.getByLabelText(/^silver$/i)).toHaveValue('23')
+    await user.clear(screen.getByLabelText(/^quantity$/i))
+    await user.type(screen.getByLabelText(/^quantity$/i), '40')
+    await user.click(screen.getByRole('button', { name: /^add$/i }))
+    expect(screen.getByText('Added 40 × Linen Cloth to your inventory.')).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('inventory') ?? '[]')).toEqual([{ id: 1, realm: 110, itemId: 7, quantity: 40, unitPrice: 12345 }])
+
+    await user.click(homeLink())
+    const row = (await within(await screen.findByRole('region', { name: /^inventory$/i })).findByRole('button', { name: 'Linen Cloth' })).closest('tr')!
+    expect(within(row).getByLabelText('Quantity of Linen Cloth')).toHaveValue('40')
+  })
+
+  it('does not offer to add to the inventory before a market is known', async () => {
+    mockApi({ '/api/realms': [] })
+    render(<App />)
+    await screen.findByText(/no auction data yet/i)
+    expect(screen.queryByRole('button', { name: /add to inventory/i })).not.toBeInTheDocument()
+  })
+
+  it('removes a purchase and remembers that', async () => {
+    keep(kept({ id: 1 }), kept({ id: 2, quantity: 5, unitPrice: 2000 }))
+    const { user } = await renderApp({ [VALUATION]: valued() })
+    await within(inventoryCard()).findAllByRole('button', { name: 'Remove Linen Cloth from inventory' })
+    await user.click(within(inventoryCard()).getAllByRole('button', { name: 'Remove Linen Cloth from inventory' })[0])
+    expect(JSON.parse(localStorage.getItem('inventory') ?? '[]').map((h: { id: number }) => h.id)).toEqual([2])
+    expect(within(inventoryCard()).getAllByRole('button', { name: 'Linen Cloth' })).toHaveLength(1)
+  })
+
+  it('changes a quantity and remembers that', async () => {
+    keep(kept())
+    const { user } = await renderApp({ [VALUATION]: valued() })
+    const box = await within(inventoryCard()).findByLabelText('Quantity of Linen Cloth')
+    await user.clear(box)
+    await user.type(box, '25')
+    await user.tab()
+    expect(JSON.parse(localStorage.getItem('inventory') ?? '[]')[0].quantity).toBe(25)
+  })
+
+  it('gives the technical signal as the advice in pro mode', async () => {
+    keep(kept())
+    localStorage.setItem('pro', '1')
+    await renderApp({ [VALUATION]: valued() })
+    expect(await within(inventoryCard()).findByText(/buy signal/i)).toBeInTheDocument()
+  })
+
+  it('opens an item from the inventory', async () => {
+    keep(kept())
+    const { user } = await renderApp({
+      [VALUATION]: valued(),
+      '/api/items?q=Linen%20Cloth&realm=110': [linen],
+    })
+    await user.click(await within(inventoryCard()).findByRole('button', { name: 'Linen Cloth' }))
+    expect(await screen.findByRole('region', { name: /linen cloth details/i })).toBeInTheDocument()
+  })
+
+  it('speaks Spanish', async () => {
+    localStorage.setItem('lang', 'es')
+    await renderApp()
+    expect(within(screen.getByRole('region', { name: /^inventario$/i })).getByText(/inventario está vacío/i)).toBeInTheDocument()
+  })
+})
+

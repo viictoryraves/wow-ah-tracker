@@ -180,13 +180,18 @@ Blizzard publishes no sales and no buyers, so these are **estimates** from listi
 | ID | Requirement | Status |
 |---|---|---|
 | FR-11.1 | Given a market and up to 100 item ids, the server answers for each one, in the order asked and without repeats, its name (in the language asked) and icon and what the market says about it now: the same insights as the item window, net of the auction house cut. An item with no record or no prices in that market is still listed, without insights. The server stores nothing about who asks. Bad ids, too many of them, an unknown market or language are rejected. | ✅ |
+| FR-11.2 | The front page has an **Inventory** card listing what was bought in the open market: the item, the quantity, the price paid for each, what each would fetch now **after the auction house cut** (the item window's price worth asking, less the cut), the profit or loss with its return, and advice (the usual verdict, or the technical signal in pro mode). Picking the item opens its details. | ✅ |
+| FR-11.3 | A summary adds up what was paid, what it is worth now and the profit with its return. A purchase with no price in this market shows n/a and is left out of the totals, and the card says so. The figures are estimates: deposits are not counted and prices change. | ✅ |
+| FR-11.4 | The item window has an **Add to inventory** button that opens a small form: the quantity and the price paid for each, in gold, silver and copper. It offers one unit at the lowest price now. A quantity that is not a whole number from 1 to 10,000,000, or a price of nothing, that is not whole or that no character could hold, is refused with a message. After adding it confirms what was added. | ✅ |
+| FR-11.5 | A purchase's quantity can be changed in place (kept when the field is left or Enter is pressed; text that makes no sense goes back to what it was) and a purchase can be removed. Two purchases of the same item stay as two entries, since they cost different prices. Each market keeps its own. | ✅ |
+| FR-11.6 | The inventory is kept **in the visitor's browser only** (and per browser: it is not shared between browsers or devices, and goes if the site data is cleared). Nothing about it is stored on the server; the only thing sent is the ids of the items to be valued (FR-11.1). Entries that make no sense in what was saved are dropped. | ✅ |
 
 ## 4. Non-functional requirements
 
 | ID | Requirement | Status |
 |---|---|---|
 | NFR-1 | **Blizzard terms.** Data is kept at most 30 days; the Blizzard client secret is never committed or shown; the app is free, shows no advertising and carries Blizzard attribution and a not-affiliated statement; the API rate limit (36,000 requests an hour) is respected. | ✅ |
-| NFR-2 | **Privacy.** No personal data is collected or stored; there are no accounts. | ✅ |
+| NFR-2 | **Privacy.** No personal data is collected or stored on the server; there are no accounts. What a visitor keeps (the language, pro mode and the inventory) stays in their own browser. | ✅ |
 | NFR-3 | **Accessibility.** Controls have labels, targets are at least 44 px, focus is visible, colour is never the only cue, and the chart is described in text. Light and dark themes follow the system setting. | ✅ |
 | NFR-4 | **Responsiveness.** The layout works from phone width to desktop. | ✅ |
 | NFR-5 | **Resilience.** Network failures leave the last good data in place and never crash the daemon. | ✅ |
@@ -199,6 +204,7 @@ Blizzard publishes no sales and no buyers, so these are **estimates** from listi
 - **Sales volume is an estimate.** Cancel-and-relist counts as a sale; the low estimate can be zero while the high one is large.
 - **Deposit formula** is the Classic rule and is unconfirmed for Forever.
 - **Prices of items sold in several variants are blended.** One item id covers every random suffix and quality version, so for about half of the regular items the lowest price, the median and the market value mix different products. The planner leaves those items out (FR-9.10); the rest of the app still shows them as one price. Tracking each variant separately would need a different data model.
+- **The inventory is per browser.** It lives in the browser's own storage, so it is not shared between browsers or devices and is lost if the site data is cleared; there is no export. It records purchases, not sales: selling means changing the quantity or removing the purchase, and no realised profit is kept.
 - **The planner is an estimate.** Blizzard publishes no sales, so the sale price comes from listings that vanished (cancel-and-relist noise remains); the price ladder is summarised by the cheap tier, so buying beyond it, or in a thin market, moves the price; the stock ahead of a new listing is taken as half of what is listed; and past prices do not promise the next ones. Right after an upgrade it needs an hour or two to measure sale prices. It places only what the cheap tier and two days of sales can absorb, and the items that sell more than 10,000 a day are cheap (copper to a few silver each): about 24g of the Alliance PvP market at the time of writing, so a large budget is mostly left over.
 - **Ruleset to house mapping** is inferred (FR-1.12).
 - **Roleplay and Roleplay PvP** are lightly verified.
@@ -217,7 +223,7 @@ Blizzard publishes no sales and no buyers, so these are **estimates** from listi
 | House rules | FR-6.* | `rates` | `rates_test.go` |
 | Notifications | FR-7.4–7.6 | `notify` | `notify_test.go` |
 | Investment planner | FR-9.* | `invest`, `api` (`/api/plan`), `poller` (cheap tier, flow value), `InvestmentPlanner.tsx` | `invest_test.go`, `api_test.go`, `reduce_test.go`, `flow_test.go`, `InvestmentPlanner.test.tsx` |
-| Inventory | FR-11.* | `api` (`/api/valuation`), `store` (`ItemRefs`) | `api_test.go`, `store_test.go` |
+| Inventory | FR-11.* | `api` (`/api/valuation`), `store` (`ItemRefs`), `Inventory.tsx`, `AddToInventory.tsx`, `holdings.ts`, `coins.ts`, `CoinInputs.tsx`, `advice.ts` | `api_test.go`, `store_test.go`, `Inventory.test.tsx`, `AddToInventory.test.tsx`, `holdings.test.ts`, `coins.test.ts`, `advice.test.ts`, `App.test.tsx` |
 | Pro mode | FR-10.* | `technical`, `api` (`/api/items/{id}/insights`, `/api/plan?mode=pro`), `ProSwitch.tsx`, `pro.ts`, `InsightsPanel.tsx`, `InvestmentPlanner.tsx` | `technical_test.go`, `api_test.go`, `ProSwitch.test.tsx`, `pro.test.ts`, `InsightsPanel.test.tsx`, `InvestmentPlanner.test.tsx`, `App.test.tsx` |
 | Operations | FR-8.* | `scripts/`, `cmd/server` | manual (see README) |
 
@@ -228,4 +234,5 @@ Blizzard publishes no sales and no buyers, so these are **estimates** from listi
 | 2026-11-21 | First version, describing everything implemented to date: collection on Blizzard's schedule, history, search and categories, insights, sales volume, live house rates, notifications and the last-update label with automatic refresh. |
 | 2026-11-21 | Added the investment planner (FR-9.*): budget in, up to ten items to buy with units, buy and sell prices after the cut, profit, return and risk. |
 | 2026-11-28 | Added the valuation of a list of items (FR-11.1), the base of the inventory. |
+| 2026-11-28 | Added the inventory (FR-11.2 to 11.6): what was bought and at what price, valued after the cut, kept in the browser. |
 | 2026-11-28 | Added technical analysis (FR-10.*): RSI and volume signals (buy, sell, hold) in the insights and in the plan's pro mode, with a Pro switch in the header. |

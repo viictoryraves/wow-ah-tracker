@@ -181,3 +181,15 @@ export interface Plan {
 /** What to buy with `budget` copper in a market, how many of each and what it should earn. In pro mode only items with a buy signal. */
 export const fetchPlan = (realm: number, budget: number, lang: Lang = 'en', pro = false) =>
   getJSON<Plan>(`/api/plan?realm=${realm}&budget=${budget}${lang === 'es' ? '&lang=es' : ''}${pro ? '&mode=pro' : ''}`)
+
+/** One item of an inventory, as the market sees it: its name and insights (null when it has no prices in this market). */
+export interface Valuation {
+  id: number
+  name: string // empty when nothing is known about the item
+  icon: string
+  insights: Insights | null
+}
+
+/** The name and what the market says about each of up to 100 items, in the order asked. */
+export const fetchValuation = (realm: number, ids: number[], lang: Lang = 'en') =>
+  getJSON<Valuation[]>(`/api/valuation?realm=${realm}&ids=${ids.join(',')}${lang === 'es' ? '&lang=es' : ''}`)

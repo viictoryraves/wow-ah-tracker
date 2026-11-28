@@ -172,6 +172,32 @@ const en = {
   planColVolume: 'Volume',
   proNote:
     'Technical analysis describes the past; it does not predict prices. An item is a buy when its RSI is 30 or less and the volume of the last day is at least the average of the days before.',
+  // inventory
+  invTitle: 'Inventory',
+  invIntro:
+    'What you hold in this market, what you paid for it and what it would fetch now after the auction house cut. It is kept in this browser only.',
+  invEmpty:
+    'Your inventory is empty. Open an item and use “Add to inventory” to record what you bought and at what price.',
+  invAdd: 'Add to inventory',
+  invQuantity: 'Quantity',
+  invPricePaid: 'Price paid for each',
+  invSave: 'Add',
+  invCancel: 'Cancel',
+  invInvalid: 'Enter a whole quantity of 1 or more and a price of at least 1 copper.',
+  invAdded: 'Added {quantity} × {name} to your inventory.',
+  invColQty: 'Quantity',
+  invColPaid: 'Paid each',
+  invColNow: 'Worth now each',
+  invColProfit: 'Profit',
+  invColAdvice: 'Advice',
+  invColRemove: 'Remove',
+  invQuantityOf: 'Quantity of {name}',
+  invRemove: 'Remove {name} from inventory',
+  invLoading: 'Loading prices…',
+  invSummary: 'Paid {cost} · worth {value} now (after the {cut} cut) · profit {profit} ({ret})',
+  invPartial: 'Items without prices in this market are left out of the totals.',
+  invNote:
+    'Estimates: what each would fetch listed at the usual price, after the auction house cut. Deposits are not counted and prices change.',
   planNote:
     'Estimates from past prices, not financial advice. Prices change while you buy and while you wait to sell, so check the price in the game before buying a lot. Deposits are not counted (they come back if the auction sells). Risk is how often the market paid less than you need to break even after the cut, plus how long selling takes. Only items that sell more than 10,000 units a day are considered, and items sold in several variants (random suffixes) are left out because their prices are not comparable. The plan buys no more than the market can take, so a large budget may be left over.',
   // chart
@@ -355,6 +381,32 @@ const es: Record<Key, string> = {
   planColVolume: 'Volumen',
   proNote:
     'El análisis técnico describe el pasado; no predice los precios. Un objeto es una compra cuando su RSI es 30 o menos y el volumen del último día es al menos la media de los días anteriores.',
+  // inventario
+  invTitle: 'Inventario',
+  invIntro:
+    'Lo que tienes en este mercado, lo que pagaste por ello y lo que te darían ahora tras la comisión de la casa de subastas. Se guarda solo en este navegador.',
+  invEmpty:
+    'Tu inventario está vacío. Abre un objeto y usa «Añadir al inventario» para anotar lo que compraste y a qué precio.',
+  invAdd: 'Añadir al inventario',
+  invQuantity: 'Cantidad',
+  invPricePaid: 'Precio pagado por cada uno',
+  invSave: 'Añadir',
+  invCancel: 'Cancelar',
+  invInvalid: 'Indica una cantidad entera de 1 o más y un precio de al menos 1 de cobre.',
+  invAdded: 'Añadidos {quantity} × {name} a tu inventario.',
+  invColQty: 'Cantidad',
+  invColPaid: 'Pagado c/u',
+  invColNow: 'Vale ahora c/u',
+  invColProfit: 'Ganancia',
+  invColAdvice: 'Consejo',
+  invColRemove: 'Quitar',
+  invQuantityOf: 'Cantidad de {name}',
+  invRemove: 'Quitar {name} del inventario',
+  invLoading: 'Cargando precios…',
+  invSummary: 'Pagado {cost} · vale {value} ahora (tras la comisión del {cut}) · ganancia {profit} ({ret})',
+  invPartial: 'Los objetos sin precios en este mercado no entran en los totales.',
+  invNote:
+    'Son estimaciones: lo que daría cada uno puesto a su precio habitual, tras la comisión de la casa de subastas. No se cuentan los depósitos y los precios cambian.',
   planNote:
     'Son estimaciones a partir de precios pasados, no asesoramiento financiero. Los precios cambian mientras compras y mientras esperas para vender, así que comprueba el precio en el juego antes de comprar mucho. No se cuentan los depósitos (se devuelven si la subasta se vende). El riesgo es cuántas veces el mercado pagó menos de lo que necesitas para no perder tras la comisión, más lo que tarda en venderse. Solo se consideran los objetos que venden más de 10.000 unidades al día, y se dejan fuera los que se venden en varias variantes (sufijos aleatorios) porque sus precios no son comparables. El plan no compra más de lo que el mercado puede absorber, así que puede sobrar parte de un presupuesto grande.',
   noHistory: 'Aún no hay historial de precios.',

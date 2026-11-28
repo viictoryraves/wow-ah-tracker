@@ -297,6 +297,20 @@ never through a shell.
   `InsightsPanel` maps the signal to the verdict styles (`SIGNAL_VERDICT`) for the headline and adds
   `TechnicalSection`. `InvestmentPlanner` takes `pro`, sends `mode=pro`, adds the RSI and volume cells
   (`TechnicalCells`, zone words shared through `zones.ts`) and asks again when `pro` changes (`run` depends on it).
+- **Inventory:** a purchase is `Holding {id, realm, itemId, quantity, unitPrice}` (`holdings.ts`; copper per unit; one
+  entry per purchase, so the same item bought twice is two entries). `useInventory` loads it from localStorage `inventory`
+  (`loadHoldings` keeps only entries with whole numbers in range and unique ids, so hand-edited or corrupted data cannot
+  break the page; a blocked storage means empty) and saves after every change (not the first render). The module is
+  `holdings.ts` and not `inventory.ts` because on a case-insensitive file system `./Inventory` would resolve to it
+  instead of the component. `Inventory` (card on the front page, before the planner) keeps the purchases of the open
+  market, asks `/api/valuation` once for their distinct item ids (sorted, in the page language), and again when new
+  prices arrive (`refreshKey`), the language or the ids change; the last answer stays on screen meanwhile and is only used
+  for the market it was asked in. `worthOf(holding, netEach)` is `quantity x unitPrice` against `quantity x
+  insights.netAtListPrice` (the price worth asking less the cut), `totalsOf` sums the priced ones and flags `partial`.
+  The quantity is a text field with a draft, committed on blur or Enter (`toQuantity`). `AddToInventory` is a button with
+  `aria-expanded` that opens a form (quantity, `CoinInputs`) prefilled from `coinsOf(item.min)`; `toCopper`/`coinsOf`
+  live in `coins.ts` with the planner's budget fields (`CoinInputs.tsx`). `advice.ts` maps the verdict or, in pro mode,
+  the technical signal to a label and icon for the item window and the inventory rows.
 - **Home:** the title is an `<a href="/">` whose click handler clears query, category, sort, results and selection
   (`clearResults` also drops any search still in flight) and keeps the market.
 - **Details panel:** `closeDetails` refocuses the open `.result` button, then clears the selection (which also drops
@@ -387,3 +401,4 @@ never through a shell.
 | 2026-11-21 | First version, describing the system as built: Forever-only collection on Blizzard's schedule, SQLite model, insights, sales estimate, live fee rates, notifications, category browsing and the last-update refresh. |
 | 2026-11-28 | Added the `technical` package (RSI and volume signals), `technical` in the insights and `mode=pro` in the plan; the Pro switch, the technical section and the planner columns in the frontend. |
 | 2026-11-28 | Added `/api/valuation` and `Store.ItemRefs`, and moved the insights analysis into `server.analyse`. |
+| 2026-11-28 | Added the inventory (frontend `holdings.ts`, `Inventory`, `AddToInventory`, shared `coins.ts`, `CoinInputs`, `advice.ts`). |
