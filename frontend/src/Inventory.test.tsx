@@ -257,4 +257,11 @@ describe('Inventory', () => {
     renderInventory()
     expect(await screen.findByText(/deposits are not counted/i)).toBeInTheDocument()
   })
+
+  it('shows the description of an item when its name is hovered', async () => {
+    mockValuation({ [URL7]: [valuation({ tooltip: 'Crafting Reagent\nA soft, coarse cloth.' })] })
+    const { user } = renderInventory()
+    await user.hover(await screen.findByRole('button', { name: 'Linen Cloth' }))
+    expect(screen.getByRole('tooltip')).toHaveTextContent('A soft, coarse cloth.')
+  })
 })

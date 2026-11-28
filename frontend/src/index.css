@@ -326,3 +326,12 @@ header { position: relative; }
   .coin-form .field { width: auto; flex: 1 1 90px; }
   .coin-form button { width: 100%; }
 }
+
+/* The tooltip of an item: dark with a gold edge, as the game draws it. It never takes the pointer. */
+.item-tip {
+  position: fixed; z-index: 100; box-sizing: border-box; width: max-content; max-width: min(340px, calc(100vw - 16px));
+  padding: 8px 12px; color: #e9e6dc; background: #14161f; border: 1px solid var(--gold); border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45); font-size: 0.875rem; line-height: 1.35; pointer-events: none;
+}
+.item-tip .item-tip-name { display: block; margin-bottom: 4px; font-size: 0.9375rem; color: #f0b429; }
+.item-tip p { margin: 2px 0; }

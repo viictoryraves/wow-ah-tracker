@@ -23,6 +23,7 @@ export interface ItemSummary {
   soldLow: number // units sold or cancelled in the last 7 days
   soldHigh: number // every unit that left in the last 7 days
   current: boolean // on sale in the latest snapshot; false: min is the last price seen, not the lowest now
+  tooltip: string // what the game shows for the item, one line per row; '' when it has nothing to show
 }
 
 export interface Point {
@@ -163,6 +164,7 @@ export interface PlanPick {
   riskPct: number // 0 to 100
   daysToSell: number
   soldPerDay: number // units the market takes a day (the cautious estimate)
+  tooltip: string // what the game shows for the item, one line per row
   technical?: Technical // the reading behind the buy signal; only in pro mode
 }
 
@@ -187,6 +189,7 @@ export interface Valuation {
   id: number
   name: string // empty when nothing is known about the item
   icon: string
+  tooltip: string // what the game shows for the item, one line per row
   insights: Insights | null
 }
 

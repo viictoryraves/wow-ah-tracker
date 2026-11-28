@@ -1384,3 +1384,49 @@ describe('inventory', () => {
   })
 })
 
+describe('the description of an item', () => {
+  const withTip = { ...linen, tooltip: 'Crafting Reagent\nA soft, coarse cloth.' }
+
+  it('is shown when an item in the results is hovered, and goes when the pointer leaves', async () => {
+    const { user } = await renderApp({ '/api/items?q=linen&realm=110': [withTip] })
+    await search(user)
+    const button = await screen.findByRole('button', { name: /linen cloth/i })
+    await user.hover(button)
+    const tip = screen.getByRole('tooltip')
+    expect(tip).toHaveTextContent('Linen Cloth')
+    expect(tip).toHaveTextContent('A soft, coarse cloth.')
+    await user.unhover(button)
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  })
+
+  it('does not get in the way of picking the item', async () => {
+    const { user } = await renderApp({ '/api/items?q=linen&realm=110': [withTip] })
+    await search(user)
+    await user.click(await screen.findByRole('button', { name: /linen cloth/i }))
+    expect(await screen.findByRole('region', { name: /linen cloth details/i })).toBeInTheDocument()
+  })
+
+  it('is not offered for an item that has none', async () => {
+    const { user } = await renderApp()
+    await search(user)
+    await user.hover(await screen.findByRole('button', { name: /linen cloth/i }))
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+  })
+
+  it('does not close the open item window when it is dismissed with Escape', async () => {
+    const { user } = await renderApp({ '/api/items?q=linen&realm=110': [withTip] })
+    await search(user)
+    await user.click(await screen.findByRole('button', { name: /linen cloth/i }))
+    await screen.findByRole('region', { name: /linen cloth details/i })
+    const row = screen.getByRole('button', { name: /linen cloth/i })
+    await user.unhover(row) // the pointer is still over it after the click: leave and come back
+    await user.hover(row)
+    expect(screen.getByRole('tooltip')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: /linen cloth details/i })).toBeInTheDocument() // that Escape was for the tooltip
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('region', { name: /linen cloth details/i })).not.toBeInTheDocument()
+  })
+})
+

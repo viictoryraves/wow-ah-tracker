@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { fetchPlan } from './api'
 import { CoinInputs } from './CoinInputs'
+import { ItemButton } from './ItemButton'
 import { NO_COINS, toCopper } from './coins'
 import type { Coins } from './coins'
 import type { Plan, Technical } from './api'
@@ -163,10 +164,10 @@ export function InvestmentPlanner({ realm, pro, onProChange, onOpenItem }: Props
                 {state.plan.picks.map((p) => (
                   <tr key={p.id}>
                     <td>
-                      <button type="button" className="result" onClick={() => onOpenItem(p.id, p.name)}>
+                      <ItemButton type="button" className="result" name={p.name} tooltip={p.tooltip} onClick={() => onOpenItem(p.id, p.name)}>
                         {p.icon && <img src={p.icon} alt="" width={28} height={28} loading="lazy" className="icon" />}
                         <span className="name">{p.name}</span>
-                      </button>
+                      </ItemButton>
                     </td>
                     <td className="num" title={t('demandHigh')}>{formatCount(Math.round(p.soldPerDay), lang)}</td>
                     <td className="num"><Money copper={p.buy} /></td>

@@ -10,6 +10,7 @@ import type { Key, Lang } from './i18n'
 import { Money } from './Money'
 import { InsightsPanel } from './InsightsPanel'
 import { AddToInventory } from './AddToInventory'
+import { ItemButton } from './ItemButton'
 import { useInventory } from './holdings'
 import { Inventory } from './Inventory'
 import { InvestmentPlanner } from './InvestmentPlanner'
@@ -528,9 +529,11 @@ function Page({ pollMs = STATUS_POLL_MS, now = Date.now }: Props) {
                   {results.map((item) => (
                     <tr key={item.id}>
                       <td>
-                        <button
+                        <ItemButton
                           type="button"
                           className="result"
+                          name={item.name}
+                          tooltip={item.tooltip}
                           aria-current={selected?.id === item.id ? 'true' : undefined}
                           onClick={() => setSelected(item)}
                         >
@@ -539,7 +542,7 @@ function Page({ pollMs = STATUS_POLL_MS, now = Date.now }: Props) {
                           )}
                           <span className="name">{item.name}</span>
                           {!item.current && <span className="not-listed">{t('notListedNow')}</span>}
-                        </button>
+                        </ItemButton>
                       </td>
                       <td className={`num price${item.current ? '' : ' stale'}`}><Money copper={item.min} /></td>
                       <td className="num">{formatCount(item.soldLow, lang)}</td>

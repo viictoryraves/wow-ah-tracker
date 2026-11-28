@@ -85,6 +85,7 @@ One user: a Forever player on a Mac who wants to watch prices.
 | FR-3.17 | An item that was not on sale in the market's latest snapshot is marked "Not listed now", its price is called the "Last price seen" and not the lowest now, and a price sort lists the items on sale before it. | ✅ |
 | FR-3.18 | Names are looked up for the items worth the most on the market first (lowest price × units listed), so the dear and the popular items appear in the lists before the long tail. | ✅ |
 | FR-3.19 | Every item in a search or browse result, in the investment plan and in the inventory comes with its **tooltip**: the lines the game shows when the item is hovered, in the game's own order and wording and in Spanish (Spain) on request: binding and uniqueness, slot and type, damage and speed or armor, stats, charges and durability, requirements, the crafting reagent mark, the use and equip effects and the description. Lines come from Blizzard's static data and are kept with the item's name; an item with nothing to show has an empty tooltip. | ✅ |
+| FR-3.20 | Hovering an item in a result list, in the investment plan or in the inventory shows its tooltip in a box in the style of the game (the item's name, then one line per row). Keyboard users get it when the item has the focus. Escape puts it away without closing the item window, it never gets in the way of a click, and an item with nothing to show has no box. | ✅ |
 | FR-3.6 | The ruleset, faction, search, category, sort order and item are kept in the address, so a view can be shared and reloaded. An unknown market falls back to the first one. | ✅ |
 | FR-3.7 | Loading, empty and error states are shown; the page says when no market has data yet. | ✅ |
 | FR-3.8 | Keyboard focus moves to the item heading when an item is picked. | ✅ |
@@ -236,5 +237,5 @@ Blizzard publishes no sales and no buyers, so these are **estimates** from listi
 | 2026-11-21 | Added the investment planner (FR-9.*): budget in, up to ten items to buy with units, buy and sell prices after the cut, profit, return and risk. |
 | 2026-11-28 | Added the valuation of a list of items (FR-11.1), the base of the inventory. |
 | 2026-11-28 | Added the inventory (FR-11.2 to 11.6): what was bought and at what price, valued after the cut, kept in the browser. |
-| 2026-11-28 | Added the item tooltip (FR-3.19) to the data and the lists.
+| 2026-11-28 | Added the item tooltip (FR-3.19) to the data and the lists, and its box on hover (FR-3.20). |
 | 2026-11-28 | Added technical analysis (FR-10.*): RSI and volume signals (buy, sell, hold) in the insights and in the plan's pro mode, with a Pro switch in the investment planner. |

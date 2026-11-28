@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { adviceOf, VERDICT_ICONS } from './advice'
+import { ItemButton } from './ItemButton'
 import { fetchValuation } from './api'
 import type { Valuation } from './api'
 import { formatPct, formatPercent } from './format'
@@ -149,10 +150,17 @@ export function Inventory({ realm, holdings, refreshKey, pro, onRemove, onChange
                   return (
                     <tr key={h.id}>
                       <td>
-                        <button type="button" className="result" disabled={!valuation?.name} onClick={() => onOpenItem(h.itemId, name)}>
+                        <ItemButton
+                          type="button"
+                          className="result"
+                          name={name}
+                          tooltip={valuation?.tooltip}
+                          disabled={!valuation?.name}
+                          onClick={() => onOpenItem(h.itemId, name)}
+                        >
                           {valuation?.icon && <img src={valuation.icon} alt="" width={28} height={28} loading="lazy" className="icon" />}
                           <span className="name">{name}</span>
-                        </button>
+                        </ItemButton>
                       </td>
                       <td className="num">
                         <QuantityField quantity={h.quantity} label={t('invQuantityOf', { name })} onCommit={(q) => onChangeQuantity(h.id, q)} />

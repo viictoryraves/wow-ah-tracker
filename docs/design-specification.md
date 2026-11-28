@@ -308,6 +308,14 @@ never through a shell.
   needs no extra request: in pro mode `InsightsPanel` takes the headline from `adviceOf(insights, pro)` (the signal in
   the look of the verdicts) and adds `TechnicalSection`. `InvestmentPlanner` sends `mode=pro`, adds the RSI and volume
   cells (`TechnicalCells`, zone words shared through `zones.ts`) and asks again when `pro` changes (`run` depends on it).
+- **Item tooltip:** `ItemButton` replaces the plain `<button class="result">` of the result rows, the plan picks and the
+  inventory rows. It shows the `tooltip` text (one `<p>` per non-blank line, headed by the item name) while the button is
+  hovered or focused, as a `role="tooltip"` linked with `aria-describedby` while shown. It is drawn with a portal into
+  `document.body` and `position: fixed`, placed under the button (over it in the lower part of the window, and inside the
+  window horizontally), so the tables' `overflow-x: auto` cannot clip it; `pointer-events: none` keeps it out of the way
+  of clicks. While shown it listens for Escape on `document` and stops the event, so the window listener that closes the
+  item window does not see that Escape; after Escape the next one closes the window as usual. An empty or missing
+  tooltip renders the plain button. It is dark with a gold edge, as the game draws it.
 - **Inventory:** a purchase is `Holding {id, realm, itemId, quantity, unitPrice}` (`holdings.ts`; copper per unit; one
   entry per purchase, so the same item bought twice is two entries). `useInventory` loads it from localStorage `inventory`
   (`loadHoldings` keeps only entries with whole numbers in range and unique ids, so hand-edited or corrupted data cannot
@@ -415,3 +423,4 @@ never through a shell.
 | 2026-11-28 | Added the inventory (frontend `holdings.ts`, `Inventory`, `AddToInventory`, shared `coins.ts`, `CoinInputs`, `advice.ts`). |
 | 2026-11-28 | The Pro switch moved from the header into the investment planner card. |
 | 2026-11-28 | Added the item tooltip: `blizzard/tooltip.go`, `items.tooltip` and `tooltip_es`, `FillItemTexts` (was `FillSpanishNames`), and `tooltip` in the lists. |
+| 2026-11-28 | Added `ItemButton`, the item tooltip box, to the result rows, the plan and the inventory. |

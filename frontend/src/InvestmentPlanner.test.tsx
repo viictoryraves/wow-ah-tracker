@@ -345,4 +345,26 @@ describe('InvestmentPlanner', () => {
       expect(fetchMock).not.toHaveBeenCalled()
     })
   })
+
+  describe('the description of an item', () => {
+    it('is shown when the name of a pick is hovered', async () => {
+      mockPlan(plan({ picks: [pick({ tooltip: 'Crafting Reagent\nA soft, coarse cloth.' })] }))
+      const { user } = renderPlanner()
+      await user.type(budgetBox(), '500')
+      await go(user)
+      await user.hover(await screen.findByRole('button', { name: /linen cloth/i }))
+      const tip = screen.getByRole('tooltip')
+      expect(tip).toHaveTextContent('Linen Cloth')
+      expect(tip).toHaveTextContent('A soft, coarse cloth.')
+    })
+
+    it('is not offered for a pick that has none', async () => {
+      mockPlan(plan({ picks: [pick({ tooltip: '' })] }))
+      const { user } = renderPlanner()
+      await user.type(budgetBox(), '500')
+      await go(user)
+      await user.hover(await screen.findByRole('button', { name: /linen cloth/i }))
+      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    })
+  })
 })
