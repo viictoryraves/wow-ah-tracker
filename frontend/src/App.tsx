@@ -10,6 +10,8 @@ import type { Key, Lang } from './i18n'
 import { Money } from './Money'
 import { InsightsPanel } from './InsightsPanel'
 import { InvestmentPlanner } from './InvestmentPlanner'
+import { initialPro, savePro } from './pro'
+import { ProSwitch } from './ProSwitch'
 import { PriceChart } from './PriceChart'
 import { factionKey, realmOfMarket } from './realms'
 
@@ -70,6 +72,11 @@ export function App(props: Props = {}) {
 }
 
 function Page({ pollMs = STATUS_POLL_MS, now = Date.now }: Props) {
+  const [pro, setPro] = useState(initialPro)
+  const changePro = useCallback((next: boolean) => {
+    setPro(next)
+    savePro(next)
+  }, [])
   const { lang, t } = useI18n()
   // The address carries realm, search and item so a view can be shared or reloaded.
   const [initial] = useState(() => new URLSearchParams(window.location.search))
@@ -324,7 +331,7 @@ function Page({ pollMs = STATUS_POLL_MS, now = Date.now }: Props) {
       if (e.key === 'Escape' && !['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) closeDetails()
     }
     const onPointer = (e: PointerEvent) => {
-      if (!(e.target as HTMLElement).closest('.details, .result, .lang-switch')) setSelected(undefined)
+      if (!(e.target as HTMLElement).closest('.details, .result, .header-tools')) setSelected(undefined)
     }
     window.addEventListener('keydown', onKey)
     document.addEventListener('pointerdown', onPointer)
@@ -362,7 +369,10 @@ function Page({ pollMs = STATUS_POLL_MS, now = Date.now }: Props) {
   return (
     <div className="page">
       <header>
-        <LanguageSwitch />
+        <div className="header-tools">
+          <ProSwitch pro={pro} onChange={changePro} />
+          <LanguageSwitch />
+        </div>
         <h1>
           <a href="/" onClick={goHome}>
             <img src="/logo.svg" alt="" width={56} height={56} className="emblem" />
@@ -471,7 +481,7 @@ function Page({ pollMs = STATUS_POLL_MS, now = Date.now }: Props) {
                     </>
                   )}
                 </section>
-                <InvestmentPlanner key={realm} realm={realm} onOpenItem={openItem} />
+                <InvestmentPlanner key={realm} realm={realm} pro={pro} onOpenItem={openItem} />
               </>
             )}
             {searching && <p className="muted hint">{t('searching')}</p>}
@@ -545,7 +555,7 @@ function Page({ pollMs = STATUS_POLL_MS, now = Date.now }: Props) {
                 <span className="muted">{t(selected.current ? 'lowestNow' : 'lastPriceSeen')}</span> <strong><Money copper={selected.min} /></strong>
               </p>
 
-              {currentInsights && <InsightsPanel insights={currentInsights} />}
+              {currentInsights && <InsightsPanel insights={currentInsights} pro={pro} />}
 
               <div role="group" aria-label={t('timeRange')} className="range">
                 {RANGES.map(([d, label]) => (

@@ -285,11 +285,18 @@ never through a shell.
   to older questions are ignored (sequence counter) and the plan is asked again when the language changes. Risk is
   written in words (`riskLow/Medium/High`) as well as a number, and the table scrolls sideways on a phone. Picking an
   item calls `openItem`, which searches for its name and selects it.
+- **Pro mode:** `Page` holds `pro` (`initialPro`/`savePro` in `pro.ts`, localStorage `pro` = `1`/`0`, off when absent or when
+  storage is blocked) and passes it down. `ProSwitch` is a `role="switch"` button (`aria-checked`, named "Pro mode") in
+  `.header-tools` beside `LanguageSwitch`; that container is also exempt from the click-outside close, so the details stay
+  open. The insights always carry `technical`, so toggling re-renders the panel without a request: in pro mode
+  `InsightsPanel` maps the signal to the verdict styles (`SIGNAL_VERDICT`) for the headline and adds
+  `TechnicalSection`. `InvestmentPlanner` takes `pro`, sends `mode=pro`, adds the RSI and volume cells
+  (`TechnicalCells`, zone words shared through `zones.ts`) and asks again when `pro` changes (`run` depends on it).
 - **Home:** the title is an `<a href="/">` whose click handler clears query, category, sort, results and selection
   (`clearResults` also drops any search still in flight) and keeps the market.
 - **Details panel:** `closeDetails` refocuses the open `.result` button, then clears the selection (which also drops
-  `item` from the address); a window `keydown` listener for Escape and a document `pointerdown` listener (ignoring targets inside `.details`
-  or `.result`, and not moving focus) are installed only while an item is selected. In the
+  `item` from the address); a window `keydown` listener for Escape and a document `pointerdown` listener (ignoring targets inside `.details`,
+  `.result` or `.header-tools`, and not moving focus) are installed only while an item is selected. In the
   two-column layout the panel is `sticky` with `max-height: 100vh - 32px` and its own `overflow-y`.
 - **Prices:** the `Money` component splits copper into g/s/c and draws a `.coin` span per part, with the unit letter in
   `sr-only` text. The coins are Blizzard's `inv_misc_coin_01/03/05` icons from `render.worldofwarcraft.com` (the host
@@ -373,4 +380,4 @@ never through a shell.
 | Date | Change |
 |---|---|
 | 2026-11-21 | First version, describing the system as built: Forever-only collection on Blizzard's schedule, SQLite model, insights, sales estimate, live fee rates, notifications, category browsing and the last-update refresh. |
-| 2026-11-28 | Added the `technical` package (RSI and volume signals), `technical` in the insights and `mode=pro` in the plan. |
+| 2026-11-28 | Added the `technical` package (RSI and volume signals), `technical` in the insights and `mode=pro` in the plan; the Pro switch, the technical section and the planner columns in the frontend. |

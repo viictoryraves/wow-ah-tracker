@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { fetchPlan } from './api'
-import type { Plan } from './api'
+import type { Plan, Technical } from './api'
 import { formatCount, formatDecimal, formatPercent } from './format'
 import type { Key } from './i18n'
 import { useI18n } from './i18nContext'
 import { Money } from './Money'
+import { ZONE_LABELS } from './zones'
 
 // No character holds more than 2^31-1 copper (214,748g 36s 47c), so no budget can be more than that.
 const MAX_BUDGET_COPPER = 2147483647
@@ -32,19 +33,42 @@ function toCopper(gold: string, silver: string, copper: string): number | null {
 
 interface Props {
   realm: number | undefined
+  /** Pro mode: only items with a technical buy signal, each with the RSI and volume behind it. */
+  pro?: boolean
   onOpenItem: (id: number, name: string) => void
+}
+
+/** The RSI and the volume ratio behind a buy signal, as two cells; the hover says what each means. */
+function TechnicalCells({ technical: ta }: { technical?: Technical }) {
+  const { lang, t } = useI18n()
+  if (!ta || ta.rsi === null || ta.volumeRatio === null) {
+    return (
+      <>
+        <td className="num">{t('na')}</td>
+        <td className="num">{t('na')}</td>
+      </>
+    )
+  }
+  return (
+    <>
+      <td className="num" title={ta.rsiZone === 'unknown' ? undefined : t(ZONE_LABELS[ta.rsiZone])}>{formatDecimal(ta.rsi, lang)}</td>
+      <td className="num" title={t(ta.volumeConfirms ? 'volumeAboveTitle' : 'volumeBelowTitle')}>
+        {formatDecimal(ta.volumeRatio, lang, 2)}×
+      </td>
+    </>
+  )
 }
 
 type State = { kind: 'idle' } | { kind: 'loading' } | { kind: 'error' } | { kind: 'invalid' } | { kind: 'done'; plan: Plan }
 
 /** Takes an amount of gold and lists the best items to buy with it, what to expect from selling them, and the risk. */
-export function InvestmentPlanner({ realm, onOpenItem }: Props) {
+export function InvestmentPlanner({ realm, pro = false, onOpenItem }: Props) {
   const { lang, t, tn } = useI18n()
   const headingId = useId()
   const [amount, setAmount] = useState({ gold: '', silver: '', copper: '' })
   const [state, setState] = useState<State>({ kind: 'idle' })
   const seq = useRef(0) // answers to older questions are ignored
-  const asked = useRef<number>(undefined) // the budget of the plan on screen, to ask again when the language changes
+  const asked = useRef<number>(undefined) // the budget of the plan on screen, to ask again when the language or the mode changes
 
   const run = useCallback(
     (copper: number) => {
@@ -52,14 +76,14 @@ export function InvestmentPlanner({ realm, onOpenItem }: Props) {
       asked.current = copper
       const mine = ++seq.current
       setState({ kind: 'loading' })
-      fetchPlan(realm, copper, lang)
+      fetchPlan(realm, copper, lang, pro)
         .then((plan) => mine === seq.current && setState({ kind: 'done', plan }))
         .catch(() => mine === seq.current && setState({ kind: 'error' }))
     },
-    [realm, lang],
+    [realm, lang, pro],
   )
 
-  // The names come in the language of the page: ask again when it changes.
+  // The names come in the language of the page and the picks depend on the mode: ask again when either changes.
   const first = useRef(true)
   useEffect(() => {
     if (first.current) {
@@ -87,7 +111,7 @@ export function InvestmentPlanner({ realm, onOpenItem }: Props) {
   return (
     <section className="card planner" aria-labelledby={headingId}>
       <h2 id={headingId}>{t('planTitle')}</h2>
-      <p className="muted">{t('planIntro')}</p>
+      <p className="muted">{t(pro ? 'planIntroPro' : 'planIntro')}</p>
       <form onSubmit={submit} className="planner-form">
         <fieldset className="amount">
           <legend>{t('planBudget')}</legend>
@@ -127,8 +151,8 @@ export function InvestmentPlanner({ realm, onOpenItem }: Props) {
 
       {state.kind === 'done' && state.plan.picks.length === 0 && (
         <div className="muted hint">
-          <p>{t('planNone')}</p>
-          <p className="small">{t('planNoneWhy')}</p>
+          <p>{t(pro ? 'planNonePro' : 'planNone')}</p>
+          <p className="small">{t(pro ? 'planNoneWhyPro' : 'planNoneWhy')}</p>
         </div>
       )}
 
@@ -162,6 +186,8 @@ export function InvestmentPlanner({ realm, onOpenItem }: Props) {
                   <th scope="col" className="num">{t('planColProfit')}</th>
                   <th scope="col" className="num">{t('planColReturn')}</th>
                   <th scope="col" className="num">{t('planColRisk')}</th>
+                  {pro && <th scope="col" className="num">{t('planColRsi')}</th>}
+                  {pro && <th scope="col" className="num">{t('planColVolume')}</th>}
                 </tr>
               </thead>
               <tbody>
@@ -188,12 +214,14 @@ export function InvestmentPlanner({ realm, onOpenItem }: Props) {
                         {whole(p.riskPct)} · {riskLabel(p.riskPct)}
                       </span>
                     </td>
+                    {pro && <TechnicalCells technical={p.technical} />}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <p className="muted small">{t('planNote')}</p>
+          {pro && <p className="muted small">{t('proNote')}</p>}
         </>
       )}
     </section>

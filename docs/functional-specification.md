@@ -171,6 +171,9 @@ Blizzard publishes no sales and no buyers, so these are **estimates** from listi
 | FR-10.3 | The **signal** is **buy** when the item is oversold and the volume confirms it, **sell** when it is overbought and the volume confirms it, **hold** otherwise (an extreme on thin trading is not acted on), and **unknown** when either indicator cannot be computed yet. | ✅ |
 | FR-10.4 | An item's insights always carry its technical reading (RSI, zone, volume ratio, whether it confirms, signal); the interface shows it in pro mode. | ✅ |
 | FR-10.5 | The investment plan in **pro mode** keeps only the items that pass every rule of FR-9 **and** have a buy signal, and gives each pick the reading behind it. The standard plan ignores technical analysis. An unknown mode is rejected. | ✅ |
+| FR-10.6 | A **Pro** switch in the header turns pro mode on or off, at any time and without reloading. It is off at first and the choice is remembered for the next visit. It can be used with an item open (the open item stays open). | ✅ |
+| FR-10.7 | In pro mode the item window's headline recommendation is the **technical signal** (buy signal, sell signal, hold: no signal, or no signal yet) in place of the usual verdict, with a technical analysis section: the RSI with its zone (oversold, neutral or overbought), the volume against its average and a plain explanation of the rule. Anything not known yet reads n/a. | ✅ |
+| FR-10.8 | In pro mode the investment planner asks for the pro plan: it lists only items with a buy signal, adds the **RSI** and **volume** of each (the zone and whether the volume is above or below its average on hover) and reminds that technical analysis describes the past. When no item has a buy signal it says so and why. Turning pro mode on or off asks again for the plan on screen. | ✅ |
 
 ## 4. Non-functional requirements
 
@@ -208,7 +211,7 @@ Blizzard publishes no sales and no buyers, so these are **estimates** from listi
 | House rules | FR-6.* | `rates` | `rates_test.go` |
 | Notifications | FR-7.4–7.6 | `notify` | `notify_test.go` |
 | Investment planner | FR-9.* | `invest`, `api` (`/api/plan`), `poller` (cheap tier, flow value), `InvestmentPlanner.tsx` | `invest_test.go`, `api_test.go`, `reduce_test.go`, `flow_test.go`, `InvestmentPlanner.test.tsx` |
-| Pro mode | FR-10.* | `technical`, `api` (`/api/items/{id}/insights`, `/api/plan?mode=pro`) | `technical_test.go`, `api_test.go` |
+| Pro mode | FR-10.* | `technical`, `api` (`/api/items/{id}/insights`, `/api/plan?mode=pro`), `ProSwitch.tsx`, `pro.ts`, `InsightsPanel.tsx`, `InvestmentPlanner.tsx` | `technical_test.go`, `api_test.go`, `ProSwitch.test.tsx`, `pro.test.ts`, `InsightsPanel.test.tsx`, `InvestmentPlanner.test.tsx`, `App.test.tsx` |
 | Operations | FR-8.* | `scripts/`, `cmd/server` | manual (see README) |
 
 ## Revision history
@@ -217,4 +220,4 @@ Blizzard publishes no sales and no buyers, so these are **estimates** from listi
 |---|---|
 | 2026-11-21 | First version, describing everything implemented to date: collection on Blizzard's schedule, history, search and categories, insights, sales volume, live house rates, notifications and the last-update label with automatic refresh. |
 | 2026-11-21 | Added the investment planner (FR-9.*): budget in, up to ten items to buy with units, buy and sell prices after the cut, profit, return and risk. |
-| 2026-11-28 | Added technical analysis (FR-10.*): RSI and volume signals (buy, sell, hold) in the insights and in the plan's pro mode. |
+| 2026-11-28 | Added technical analysis (FR-10.*): RSI and volume signals (buy, sell, hold) in the insights and in the plan's pro mode, with a Pro switch in the header. |

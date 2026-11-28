@@ -21,15 +21,16 @@ function mockPlan(body: unknown, status = 200) {
 
 afterEach(() => vi.unstubAllGlobals())
 
-function renderPlanner(props: { realm?: number; lang?: Lang; onOpenItem?: (id: number, name: string) => void } = {}) {
-  const { lang = 'en', realm = 110, onOpenItem = () => {} } = props
+function renderPlanner(props: { realm?: number; lang?: Lang; pro?: boolean; onOpenItem?: (id: number, name: string) => void } = {}) {
+  const { lang = 'en', realm = 110, pro = false, onOpenItem = () => {} } = props
   const user = userEvent.setup()
-  const view = render(
+  const tree = (pro: boolean) => (
     <I18nProvider lang={lang} setLang={() => {}}>
-      <InvestmentPlanner realm={realm} onOpenItem={onOpenItem} />
-    </I18nProvider>,
+      <InvestmentPlanner realm={realm} pro={pro} onOpenItem={onOpenItem} />
+    </I18nProvider>
   )
-  return { user, ...view }
+  const view = render(tree(pro))
+  return { user, ...view, setPro: (next: boolean) => view.rerender(tree(next)) }
 }
 
 const goldBox = () => screen.getByLabelText(/^(gold|oro)$/i)
@@ -240,5 +241,87 @@ describe('InvestmentPlanner', () => {
     resolveFirst(new Response(JSON.stringify(plan({ picks: [pick({ name: 'Older Answer' })] }))))
     await new Promise((r) => setTimeout(r, 50))
     expect(screen.queryByRole('button', { name: /older answer/i })).not.toBeInTheDocument()
+  })
+
+  describe('pro mode', () => {
+    const technical = { rsi: 24.3, rsiZone: 'oversold', volumeRatio: 1.42, volumeConfirms: true, signal: 'buy' }
+    const proPlan = (over: Record<string, unknown> = {}) => plan({ mode: 'pro', picks: [pick({ technical })], ...over })
+
+    it('asks for the pro plan, and the standard one otherwise', async () => {
+      const fetchMock = mockPlan(proPlan())
+      const { user } = renderPlanner({ pro: true })
+      await user.type(budgetBox(), '500')
+      await go(user)
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/plan?realm=110&budget=5000000&mode=pro'))
+    })
+
+    it('adds the RSI and the volume of each pick, with what they say', async () => {
+      mockPlan(proPlan())
+      const { user } = renderPlanner({ pro: true })
+      await user.type(budgetBox(), '500')
+      await go(user)
+      const table = await screen.findByRole('table')
+      expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual([
+        'Item', 'Sold per day', 'Buy at', 'Sell at', 'Units', 'Cost', 'Profit', 'Return', 'Risk', 'RSI', 'Volume',
+      ])
+      const cells = within(table).getByRole('button', { name: /linen cloth/i }).closest('tr')!.querySelectorAll('td')
+      expect(cells[9]).toHaveTextContent('24.3')
+      expect(cells[9]).toHaveAttribute('title', 'Oversold')
+      expect(cells[10]).toHaveTextContent('1.42×')
+      expect(cells[10]).toHaveAttribute('title', 'Above the average')
+    })
+
+    it('has no such columns in the standard plan', async () => {
+      mockPlan(plan())
+      const { user } = renderPlanner()
+      await user.type(budgetBox(), '500')
+      await go(user)
+      const table = await screen.findByRole('table')
+      expect(within(table).queryByRole('columnheader', { name: 'RSI' })).not.toBeInTheDocument()
+    })
+
+    it('says it only plans items with a buy signal', () => {
+      renderPlanner({ pro: true })
+      expect(screen.getByText(/items with a buy signal/i)).toBeInTheDocument()
+    })
+
+    it('says why there is nothing when no item has a buy signal', async () => {
+      mockPlan(proPlan({ picks: [], spent: 0, unspent: 5_000_000, revenue: 0, profit: 0, returnPct: 0 }))
+      const { user } = renderPlanner({ pro: true })
+      await user.type(budgetBox(), '500')
+      await go(user)
+      expect(await screen.findByText(/no item has a buy signal right now/i)).toBeInTheDocument()
+      expect(screen.getByText(/rsi of 30 or less/i)).toBeInTheDocument()
+      expect(screen.getByText(/turn off pro mode/i)).toBeInTheDocument()
+    })
+
+    it('reminds that technical analysis describes the past', async () => {
+      mockPlan(proPlan())
+      const { user } = renderPlanner({ pro: true })
+      await user.type(budgetBox(), '500')
+      await go(user)
+      expect(await screen.findByText(/technical analysis describes the past/i)).toBeInTheDocument()
+    })
+
+    it('asks again when pro mode is turned on or off with a plan on screen', async () => {
+      const fetchMock = mockPlan(plan())
+      const { user, setPro } = renderPlanner()
+      await user.type(budgetBox(), '500')
+      await go(user)
+      await screen.findByRole('table')
+      fetchMock.mockClear()
+      setPro(true)
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/plan?realm=110&budget=5000000&mode=pro'))
+      fetchMock.mockClear()
+      setPro(false)
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/plan?realm=110&budget=5000000'))
+    })
+
+    it('does not ask by itself before a plan was asked for', () => {
+      const fetchMock = mockPlan(plan())
+      const { setPro } = renderPlanner()
+      setPro(true)
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
   })
 })

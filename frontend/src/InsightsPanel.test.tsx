@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import { I18nProvider } from './I18nProvider'
 import { InsightsPanel } from './InsightsPanel'
-import type { Insights } from './api'
+import type { Insights, Technical } from './api'
 
 const base: Insights = {
   min: 10000,
@@ -42,7 +42,10 @@ const base: Insights = {
   },
   points: 48,
   verdict: 'good-buy',
+  technical: { rsi: 24.3, rsiZone: 'oversold', volumeRatio: 1.42, volumeConfirms: true, signal: 'buy' },
 }
+
+const technical = (over: Partial<Technical> = {}): Insights => ({ ...base, technical: { ...base.technical, ...over } })
 
 describe('InsightsPanel', () => {
   it.each([
@@ -321,5 +324,59 @@ describe('InsightsPanel counts', () => {
     const section = screen.getByRole('region', { name: 'Demanda' })
     expect(within(section).getByText('224.561-435.837 unidades')).toBeInTheDocument()
     expect(within(section).getByText('12.345')).toBeInTheDocument()
+  })
+
+  describe('pro mode', () => {
+    it('shows the usual verdict, and no technical analysis, otherwise', () => {
+      render(<InsightsPanel insights={base} />)
+      expect(screen.getByRole('status')).toHaveTextContent(/good time to buy/i)
+      expect(screen.queryByRole('region', { name: /technical analysis/i })).not.toBeInTheDocument()
+    })
+
+    it.each([
+      [{ signal: 'buy' }, /buy signal/i],
+      [{ signal: 'sell', rsi: 78, rsiZone: 'overbought' }, /sell signal/i],
+      [{ signal: 'hold', rsi: 50, rsiZone: 'neutral', volumeConfirms: false, volumeRatio: 0.8 }, /hold: no signal/i],
+      [{ signal: 'unknown', rsi: null, rsiZone: 'unknown', volumeRatio: null, volumeConfirms: false }, /no signal yet/i],
+    ] as const)('leads with the technical signal instead of the verdict: %j', (over, label) => {
+      render(<InsightsPanel insights={technical(over)} pro />)
+      expect(screen.getByRole('status')).toHaveTextContent(label)
+      expect(screen.queryByText(/good time to buy/i)).not.toBeInTheDocument()
+    })
+
+    it('colours the signal like the verdicts: green for a buy, amber for a sell', () => {
+      const { rerender } = render(<InsightsPanel insights={technical({ signal: 'buy' })} pro />)
+      expect(screen.getByRole('status')).toHaveAttribute('data-verdict', 'good-buy')
+      rerender(<InsightsPanel insights={technical({ signal: 'sell' })} pro />)
+      expect(screen.getByRole('status')).toHaveAttribute('data-verdict', 'good-sell')
+    })
+
+    it('shows the RSI with its zone and the volume against the average', () => {
+      render(<InsightsPanel insights={technical()} pro />)
+      const section = screen.getByRole('region', { name: /technical analysis/i })
+      expect(within(section).getByText(/^RSI \(14\)$/).parentElement).toHaveTextContent('24.3 · Oversold')
+      expect(within(section).getByText(/^volume vs average$/i).parentElement).toHaveTextContent('1.42× · above the average')
+    })
+
+    it('says when the volume is below the average, and does not hide what is not known yet', () => {
+      const { rerender } = render(<InsightsPanel insights={technical({ volumeRatio: 0.62, volumeConfirms: false })} pro />)
+      expect(screen.getByText(/^volume vs average$/i).parentElement).toHaveTextContent('0.62× · below the average')
+      rerender(<InsightsPanel insights={technical({ rsi: null, rsiZone: 'unknown', volumeRatio: null, volumeConfirms: false, signal: 'unknown' })} pro />)
+      expect(screen.getByText(/^RSI \(14\)$/).parentElement).toHaveTextContent('n/a')
+      expect(screen.getByText(/^volume vs average$/i).parentElement).toHaveTextContent('n/a')
+    })
+
+    it('explains the rule, in Spanish too', () => {
+      const { rerender } = render(<InsightsPanel insights={technical()} pro />)
+      expect(screen.getByText(/does not predict prices/i)).toBeInTheDocument()
+      rerender(
+        <I18nProvider lang="es" setLang={() => {}}>
+          <InsightsPanel insights={technical()} pro />
+        </I18nProvider>,
+      )
+      expect(screen.getByRole('status')).toHaveTextContent(/señal de compra/i)
+      expect(screen.getByRole('region', { name: /análisis técnico/i })).toHaveTextContent(/sobreventa/i)
+      expect(screen.getByRole('region', { name: /análisis técnico/i })).toHaveTextContent('1,42×')
+    })
   })
 })

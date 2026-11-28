@@ -250,8 +250,9 @@ footer { margin-top: 32px; font-size: 0.8125rem; color: var(--muted); }
 
 /* Language toggle: a segmented control in the corner of the header */
 header { position: relative; }
+.header-tools { position: absolute; top: 12px; right: 0; display: inline-flex; align-items: center; gap: 8px; }
 .lang-switch {
-  position: absolute; top: 12px; right: 0; display: inline-flex; padding: 2px;
+  display: inline-flex; padding: 2px;
   border: 1px solid var(--border); border-radius: 999px; background: var(--surface);
 }
 .lang-switch button {
@@ -260,9 +261,19 @@ header { position: relative; }
 }
 .lang-switch button:hover { color: var(--text); }
 .lang-switch button[aria-pressed='true'] { color: var(--accent-text); background: var(--accent); font-weight: 600; cursor: default; }
-@media (max-width: 560px) {
-  .lang-switch { position: static; margin: 0 auto 8px; }
+/* Pro mode switch: a pill that lights up when technical analysis is on */
+.pro-switch {
+  min-height: 40px; min-width: 56px; padding: 0 14px; font-size: 0.875rem; font-weight: 700; letter-spacing: 0.04em;
+  color: var(--muted); background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
 }
+.pro-switch:hover { color: var(--text); }
+.pro-switch[aria-checked='true'] { color: var(--accent-text); background: var(--accent); border-color: var(--accent); }
+@media (max-width: 560px) {
+  .header-tools { position: static; justify-content: center; margin: 0 auto 8px; }
+}
+
+/* Technical analysis */
+.technical { margin-top: 12px; }
 
 /* An item that is not on sale now: its price is the last one seen */
 .not-listed { font-size: 0.75rem; font-weight: 400; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; white-space: nowrap; }

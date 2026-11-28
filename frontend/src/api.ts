@@ -80,6 +80,18 @@ export const fetchHistory = (itemId: number, realm: number, days: number) =>
 
 export type Verdict = 'good-buy' | 'good-sell' | 'neutral' | 'insufficient-data'
 
+export type Signal = 'buy' | 'sell' | 'hold' | 'unknown'
+export type RsiZone = 'oversold' | 'neutral' | 'overbought' | 'unknown'
+
+/** Technical analysis of an item: what its RSI and its volume say about buying or selling. */
+export interface Technical {
+  rsi: number | null // 0 to 100: 30 or less is oversold, 70 or more overbought; null until there is history
+  rsiZone: RsiZone
+  volumeRatio: number | null // sales per hour in the last day over the days before: 1 is the average
+  volumeConfirms: boolean // the volume is at least the average
+  signal: Signal
+}
+
 export interface Insights {
   min: number
   median: number
@@ -103,6 +115,7 @@ export interface Insights {
   demand: Demand | null
   points: number
   verdict: Verdict
+  technical: Technical
 }
 
 export interface Deposit {
@@ -150,9 +163,11 @@ export interface PlanPick {
   riskPct: number // 0 to 100
   daysToSell: number
   soldPerDay: number // units the market takes a day (the cautious estimate)
+  technical?: Technical // the reading behind the buy signal; only in pro mode
 }
 
 export interface Plan {
+  mode: 'standard' | 'pro'
   budget: number
   spent: number
   unspent: number
@@ -163,6 +178,6 @@ export interface Plan {
   picks: PlanPick[]
 }
 
-/** What to buy with `budget` copper in a market, how many of each and what it should earn. */
-export const fetchPlan = (realm: number, budget: number, lang: Lang = 'en') =>
-  getJSON<Plan>(`/api/plan?realm=${realm}&budget=${budget}${lang === 'es' ? '&lang=es' : ''}`)
+/** What to buy with `budget` copper in a market, how many of each and what it should earn. In pro mode only items with a buy signal. */
+export const fetchPlan = (realm: number, budget: number, lang: Lang = 'en', pro = false) =>
+  getJSON<Plan>(`/api/plan?realm=${realm}&budget=${budget}${lang === 'es' ? '&lang=es' : ''}${pro ? '&mode=pro' : ''}`)

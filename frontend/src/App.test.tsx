@@ -41,6 +41,7 @@ const insights = {
   flipMargin: 6655, flipMarginPct: 53.9, points: 72, verdict: 'good-buy',
   median: 15000, commodity: true, vendorSell: 13, listPrice: 12345, netAtListPrice: 11728, belowVendor: false,
   deposits: [{ hours: 2, amount: 1 }, { hours: 8, amount: 1 }, { hours: 24, amount: 2 }], demand: null,
+  technical: { rsi: 24.3, rsiZone: 'oversold', volumeRatio: 1.42, volumeConfirms: true, signal: 'buy' },
 }
 const history = [
   { time: '2026-11-01T10:00:00Z', min: 10000, median: 12000, avg: 12000, quantity: 5 },
@@ -1222,5 +1223,55 @@ describe('the investment planner on the front page', () => {
     await user.selectOptions(screen.getByLabelText(/^faction$/i), '113')
     await waitFor(() => expect(screen.queryByRole('table')).not.toBeInTheDocument())
     expect(budget()).toHaveValue('')
+  })
+})
+
+describe('pro mode', () => {
+  const proSwitch = () => screen.getByRole('switch', { name: /^(pro mode|modo pro)$/i })
+
+  it('has a switch in the header, off at first', async () => {
+    await renderApp()
+    expect(proSwitch()).toHaveAttribute('aria-checked', 'false')
+  })
+
+  it('is remembered for the next visit', async () => {
+    const { user } = await renderApp()
+    await user.click(proSwitch())
+    expect(proSwitch()).toHaveAttribute('aria-checked', 'true')
+    expect(localStorage.getItem('pro')).toBe('1')
+    await user.click(proSwitch())
+    expect(localStorage.getItem('pro')).toBe('0')
+  })
+
+  it('starts on when it was left on', async () => {
+    localStorage.setItem('pro', '1')
+    await renderApp()
+    expect(proSwitch()).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('leads the item window with the technical signal instead of the verdict', async () => {
+    localStorage.setItem('pro', '1')
+    const { user } = await renderApp()
+    await pickLinen(user)
+    expect(await screen.findByRole('status')).toHaveTextContent(/buy signal/i)
+    expect(screen.getByRole('region', { name: /technical analysis/i })).toBeInTheDocument()
+  })
+
+  it('switches the item window between the verdict and the signal without asking the server again', async () => {
+    const { user, calls } = await renderApp()
+    await pickLinen(user)
+    expect(await screen.findByRole('status')).toHaveTextContent(/good time to buy/i)
+    const asked = calls.filter((c) => c.includes('/insights')).length
+    await user.click(proSwitch())
+    expect(screen.getByRole('status')).toHaveTextContent(/buy signal/i)
+    await user.click(proSwitch())
+    expect(screen.getByRole('status')).toHaveTextContent(/good time to buy/i)
+    expect(calls.filter((c) => c.includes('/insights')).length).toBe(asked)
+  })
+
+  it('names the switch in Spanish too', async () => {
+    localStorage.setItem('lang', 'es')
+    await renderApp()
+    expect(screen.getByRole('switch', { name: /^modo pro$/i })).toBeInTheDocument()
   })
 })

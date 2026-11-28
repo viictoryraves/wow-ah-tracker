@@ -144,6 +144,34 @@ const en = {
   riskMedium: 'Medium',
   riskHigh: 'High',
   planDays: 'About {days} days to sell',
+  // pro mode (technical analysis)
+  proMode: 'Pro mode',
+  proHint: 'Technical analysis: buy and sell signals from the RSI and the volume',
+  techTitle: 'Technical analysis',
+  signalBuy: 'Buy signal',
+  signalSell: 'Sell signal',
+  signalHold: 'Hold: no signal',
+  signalUnknown: 'No signal yet: not enough history',
+  rsiLabel: 'RSI (14)',
+  zoneOversold: 'Oversold',
+  zoneNeutral: 'Neutral',
+  zoneOverbought: 'Overbought',
+  volumeLabel: 'Volume vs average',
+  volumeAbove: '{ratio}× · above the average',
+  volumeBelow: '{ratio}× · below the average',
+  volumeAboveTitle: 'Above the average',
+  volumeBelowTitle: 'Below the average',
+  techNote:
+    'The RSI compares the recent rises and falls of the price: 30 or less is oversold (it fell more than usual: a chance to buy) and 70 or more is overbought (a chance to sell). A signal also needs the volume of the last day to be at least the average of the days before; a move on thin trading is not acted on. Technical analysis describes the past; it does not predict prices.',
+  planIntroPro:
+    'Pro mode: enter the gold, silver and copper you want to invest and see the best items with a buy signal (RSI oversold, with the volume above its average), after the auction house cut.',
+  planNonePro: 'No item has a buy signal right now.',
+  planNoneWhyPro:
+    'In pro mode an item needs an RSI of 30 or less (oversold) with the last day’s volume at or above its average, besides passing the rules of the standard plan. Such signals are rare for steady, cheap goods: check again after prices move, or turn off Pro mode.',
+  planColRsi: 'RSI',
+  planColVolume: 'Volume',
+  proNote:
+    'Technical analysis describes the past; it does not predict prices. An item is a buy when its RSI is 30 or less and the volume of the last day is at least the average of the days before.',
   planNote:
     'Estimates from past prices, not financial advice. Prices change while you buy and while you wait to sell, so check the price in the game before buying a lot. Deposits are not counted (they come back if the auction sells). Risk is how often the market paid less than you need to break even after the cut, plus how long selling takes. Only items that sell more than 10,000 units a day are considered, and items sold in several variants (random suffixes) are left out because their prices are not comparable. The plan buys no more than the market can take, so a large budget may be left over.',
   // chart
@@ -299,6 +327,34 @@ const es: Record<Key, string> = {
   riskMedium: 'Medio',
   riskHigh: 'Alto',
   planDays: 'Unos {days} días para venderlo',
+  // modo pro (análisis técnico)
+  proMode: 'Modo pro',
+  proHint: 'Análisis técnico: señales de compra y venta con el RSI y el volumen',
+  techTitle: 'Análisis técnico',
+  signalBuy: 'Señal de compra',
+  signalSell: 'Señal de venta',
+  signalHold: 'Mantener: sin señal',
+  signalUnknown: 'Aún sin señal: no hay historial suficiente',
+  rsiLabel: 'RSI (14)',
+  zoneOversold: 'Sobreventa',
+  zoneNeutral: 'Neutral',
+  zoneOverbought: 'Sobrecompra',
+  volumeLabel: 'Volumen frente a la media',
+  volumeAbove: '{ratio}× · por encima de la media',
+  volumeBelow: '{ratio}× · por debajo de la media',
+  volumeAboveTitle: 'Por encima de la media',
+  volumeBelowTitle: 'Por debajo de la media',
+  techNote:
+    'El RSI compara las subidas y bajadas recientes del precio: 30 o menos es sobreventa (cayó más de lo normal: una oportunidad de compra) y 70 o más es sobrecompra (una oportunidad de venta). Para dar una señal, además, el volumen del último día debe ser al menos la media de los días anteriores; un movimiento con poco volumen no se toma en cuenta. El análisis técnico describe el pasado; no predice los precios.',
+  planIntroPro:
+    'Modo pro: indica el oro, la plata y el cobre que quieres invertir y mira los mejores objetos con señal de compra (RSI en sobreventa, con el volumen por encima de su media), descontada la comisión de la casa de subastas.',
+  planNonePro: 'Ahora mismo ningún objeto tiene señal de compra.',
+  planNoneWhyPro:
+    'En modo pro un objeto necesita un RSI de 30 o menos (sobreventa) con el volumen del último día igual o superior a su media, además de cumplir las reglas del plan estándar. Esas señales son raras en mercancías baratas y estables: vuelve a mirar cuando se muevan los precios, o desactiva el modo pro.',
+  planColRsi: 'RSI',
+  planColVolume: 'Volumen',
+  proNote:
+    'El análisis técnico describe el pasado; no predice los precios. Un objeto es una compra cuando su RSI es 30 o menos y el volumen del último día es al menos la media de los días anteriores.',
   planNote:
     'Son estimaciones a partir de precios pasados, no asesoramiento financiero. Los precios cambian mientras compras y mientras esperas para vender, así que comprueba el precio en el juego antes de comprar mucho. No se cuentan los depósitos (se devuelven si la subasta se vende). El riesgo es cuántas veces el mercado pagó menos de lo que necesitas para no perder tras la comisión, más lo que tarda en venderse. Solo se consideran los objetos que venden más de 10.000 unidades al día, y se dejan fuera los que se venden en varias variantes (sufijos aleatorios) porque sus precios no son comparables. El plan no compra más de lo que el mercado puede absorber, así que puede sobrar parte de un presupuesto grande.',
   noHistory: 'Aún no hay historial de precios.',
