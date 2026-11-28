@@ -74,7 +74,7 @@ func Open(path string) (*Store, error) {
 			return nil, err
 		}
 	}
-	for _, col := range [][2]string{{"icon", "TEXT"}, {"vendor_sell", "INTEGER"}, {"class_id", "INTEGER"}, {"class_name", "TEXT"}, {"name_es", "TEXT"}, {"class_name_es", "TEXT"}} {
+	for _, col := range [][2]string{{"icon", "TEXT"}, {"vendor_sell", "INTEGER"}, {"class_id", "INTEGER"}, {"class_name", "TEXT"}, {"name_es", "TEXT"}, {"class_name_es", "TEXT"}, {"tooltip", "TEXT"}, {"tooltip_es", "TEXT"}} {
 		if err := addColumn(db, "items", col[0], col[1]); err != nil {
 			db.Close()
 			return nil, err
@@ -341,11 +341,12 @@ func (s *Store) ItemFacts(id int) (ItemFacts, error) {
 	return f, nil
 }
 
-// ItemRef is what a list needs to show an item: its name (in the language asked, English where there is no
-// such name yet) and its icon URL ("" when it has none).
+// ItemRef is what a list needs to show an item: its name and tooltip (in the language asked, English where there
+// is no such text yet) and its icon URL ("" when it has none).
 type ItemRef struct {
-	Name string
-	Icon string
+	Name    string
+	Icon    string
+	Tooltip string // what the game shows for the item, one line per row ("" when nothing)
 }
 
 // ItemRefs looks up the named items among ids. An id the store has no item record for is left out of the answer.
@@ -363,7 +364,7 @@ func (s *Store) ItemRefs(ids []int, lang string) (map[int]ItemRef, error) {
 	for i, id := range ids {
 		args[i] = id
 	}
-	rows, err := s.db.Query(`SELECT id, `+name+`, COALESCE(icon, '') FROM items WHERE id IN (`+marks+`)`, args...)
+	rows, err := s.db.Query(`SELECT id, `+name+`, COALESCE(icon, ''), `+tooltipColumn("", lang)+` FROM items WHERE id IN (`+marks+`)`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -371,7 +372,7 @@ func (s *Store) ItemRefs(ids []int, lang string) (map[int]ItemRef, error) {
 	for rows.Next() {
 		var id int
 		var ref ItemRef
-		if err := rows.Scan(&id, &ref.Name, &ref.Icon); err != nil {
+		if err := rows.Scan(&id, &ref.Name, &ref.Icon, &ref.Tooltip); err != nil {
 			return nil, err
 		}
 		out[id] = ref
@@ -409,6 +410,8 @@ type ItemSummary struct {
 	Min      int64  `json:"min"`
 	Median   int64  `json:"median"`
 	Quantity int    `json:"quantity"`
+	// Tooltip is what the game shows for the item, one line per row ("" when it has nothing to show).
+	Tooltip string `json:"tooltip"`
 	// Units sold or cancelled (low) and every unit that left (high) since ItemQuery.Since.
 	SoldLow  int `json:"soldLow"`
 	SoldHigh int `json:"soldHigh"`
@@ -424,11 +427,18 @@ func (s *Store) SaveItemSpanish(id int, name, className string) error {
 	return err
 }
 
-// ItemsMissingSpanish lists up to limit items that have prices and a record, but whose Spanish texts were
-// never fetched (they were named before Spanish existed).
-func (s *Store) ItemsMissingSpanish(limit int) ([]int, error) {
+// SaveItemTooltip records an item's tooltip in English and in Spanish (see blizzard.ItemInfo.Tooltip). Empty
+// texts mean the item has nothing to show: it is then marked as done, so it is not asked for again.
+func (s *Store) SaveItemTooltip(id int, tooltip, tooltipES string) error {
+	_, err := s.db.Exec(`UPDATE items SET tooltip = ?, tooltip_es = ? WHERE id = ?`, tooltip, tooltipES, id)
+	return err
+}
+
+// ItemsMissingTexts lists up to limit items that have prices and a record, but whose Spanish name or whose
+// tooltip was never fetched (they were named before those existed).
+func (s *Store) ItemsMissingTexts(limit int) ([]int, error) {
 	rows, err := s.db.Query(`SELECT id FROM items
-		WHERE name_es IS NULL AND id IN (SELECT DISTINCT item_id FROM snapshots) LIMIT ?`, limit)
+		WHERE (name_es IS NULL OR tooltip IS NULL) AND id IN (SELECT DISTINCT item_id FROM snapshots) LIMIT ?`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -473,6 +483,16 @@ const (
 	SortSoldHigh = "sold-high" // every unit that left recently
 )
 
+// tooltipColumn is the SQL for an item's tooltip in a language: the Spanish one when asked for Spanish (the English
+// one while there is none yet), else the English one; "" when it was never fetched or the item has nothing to show.
+// prefix is the table alias with its dot, or "".
+func tooltipColumn(prefix, lang string) string {
+	if lang == LangSpanish {
+		return "COALESCE(NULLIF(" + prefix + "tooltip_es, ''), " + prefix + "tooltip, '')"
+	}
+	return "COALESCE(" + prefix + "tooltip, '')"
+}
+
 // SearchItems lists items that have prices in a market, each with its latest price.
 func (s *Store) SearchItems(realmID int, q ItemQuery) ([]ItemSummary, error) {
 	class := -2 // matches no item: -1 is the "no category" marker
@@ -504,7 +524,7 @@ func (s *Store) SearchItems(realmID int, q ItemQuery) ([]ItemSummary, error) {
 		order = "sold_high " + dir + ", " + name
 	}
 	rows, err := s.db.Query(`
-		SELECT i.id, `+name+`, COALESCE(i.icon, ''), sn.min, sn.median, sn.quantity,
+		SELECT i.id, `+name+`, COALESCE(i.icon, ''), sn.min, sn.median, sn.quantity, `+tooltipColumn("i.", q.Lang)+`,
 		       (sn.ts = (SELECT MAX(ts) FROM snapshots WHERE realm_id = ?1)) AS on_sale,
 		       (SELECT COALESCE(SUM(f.sold_low), 0) FROM flows f
 		         WHERE f.house_id = ?1 AND f.item_id = i.id AND f.ts >= ?7) AS sold_low,
@@ -525,7 +545,7 @@ func (s *Store) SearchItems(realmID int, q ItemQuery) ([]ItemSummary, error) {
 	var out []ItemSummary
 	for rows.Next() {
 		var it ItemSummary
-		if err := rows.Scan(&it.ID, &it.Name, &it.Icon, &it.Min, &it.Median, &it.Quantity, &it.Current, &it.SoldLow, &it.SoldHigh); err != nil {
+		if err := rows.Scan(&it.ID, &it.Name, &it.Icon, &it.Min, &it.Median, &it.Quantity, &it.Tooltip, &it.Current, &it.SoldLow, &it.SoldHigh); err != nil {
 			return nil, err
 		}
 		out = append(out, it)
@@ -544,6 +564,7 @@ type Opportunity struct {
 	Quantity  int   // every unit listed
 	TierUnits int   // units priced within a few percent of the lowest
 	TierPrice int64 // their average price per unit
+	Tooltip   string
 }
 
 // SoldPerDay is, for every item with measured sales in the house since the given time, how many units a day
@@ -589,7 +610,7 @@ func (s *Store) InvestmentCandidates(houseID int, cutPercent float64, lang strin
 		name = "COALESCE(NULLIF(i.name_es, ''), i.name)"
 	}
 	rows, err := s.db.Query(`
-		SELECT sn.item_id, `+name+`, COALESCE(i.icon, ''), sn.min, sn.median, sn.quantity, sn.cheap_qty, sn.cheap_avg
+		SELECT sn.item_id, `+name+`, COALESCE(i.icon, ''), sn.min, sn.median, sn.quantity, sn.cheap_qty, sn.cheap_avg, `+tooltipColumn("i.", lang)+`
 		FROM snapshots sn JOIN items i ON i.id = sn.item_id
 		WHERE sn.realm_id = ?1 AND sn.ts = (SELECT MAX(ts) FROM snapshots WHERE realm_id = ?1)
 		  AND sn.cheap_qty > 0 AND sn.variants = 1 AND i.name <> ''
@@ -602,7 +623,7 @@ func (s *Store) InvestmentCandidates(houseID int, cutPercent float64, lang strin
 	var out []Opportunity
 	for rows.Next() && len(out) < limit {
 		var o Opportunity
-		if err := rows.Scan(&o.ItemID, &o.Name, &o.Icon, &o.Min, &o.Median, &o.Quantity, &o.TierUnits, &o.TierPrice); err != nil {
+		if err := rows.Scan(&o.ItemID, &o.Name, &o.Icon, &o.Min, &o.Median, &o.Quantity, &o.TierUnits, &o.TierPrice, &o.Tooltip); err != nil {
 			return nil, err
 		}
 		if only != nil && !only[o.ItemID] {

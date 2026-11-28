@@ -269,6 +269,11 @@ type ItemInfo struct {
 	// NameES and ClassNameES are the same in Spanish (Spain), or "" when Blizzard has no Spanish text.
 	NameES      string
 	ClassNameES string
+	// Tooltip is what the game shows when the item is hovered, one line per row (binding, slot, damage or armor,
+	// stats, requirements, effects, description), in English and in Spanish (Spain, English where there is no
+	// Spanish line). Empty when the item has nothing to show.
+	Tooltip   string
+	TooltipES string
 }
 
 // localized is a text as Blizzard serves it when no locale is asked for: an object keyed by locale.
@@ -294,8 +299,9 @@ const NoClass = -1
 // retries later instead of recording "no icon".
 func (c *Client) ItemInfo(ctx context.Context, staticNamespace string, id int) (ItemInfo, error) {
 	var item struct {
-		Name      localized `json:"name"`
-		SellPrice int64     `json:"sell_price"`
+		Name      localized       `json:"name"`
+		SellPrice int64           `json:"sell_price"`
+		Preview   json.RawMessage `json:"preview_item"`
 		ItemClass *struct {
 			ID   int       `json:"id"`
 			Name localized `json:"name"`
@@ -305,6 +311,8 @@ func (c *Client) ItemInfo(ctx context.Context, staticNamespace string, id int) (
 		return ItemInfo{}, err
 	}
 	info := ItemInfo{Name: item.Name.english(), NameES: item.Name.spanish(), VendorSell: item.SellPrice, ClassID: NoClass}
+	info.Tooltip = tooltipOf(item.Preview, localized.english)
+	info.TooltipES = tooltipOf(item.Preview, spanishOrEnglish)
 	if item.ItemClass != nil {
 		info.ClassID, info.ClassName, info.ClassNameES = item.ItemClass.ID, item.ItemClass.Name.english(), item.ItemClass.Name.spanish()
 	}

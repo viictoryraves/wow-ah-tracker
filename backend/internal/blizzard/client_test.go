@@ -130,6 +130,110 @@ func TestItemInfoWithoutSpanishLeavesItEmpty(t *testing.T) {
 	}
 }
 
+// itemWith serves item 7 with the given preview_item (the part of the static data that spells out the tooltip).
+func itemWith(t *testing.T, preview string) ItemInfo {
+	t.Helper()
+	c := fakeBlizzard(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/data/wow/media/item/7" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte(`{"id":7,"name":{"en_US":"Scorpashi Sash","es_ES":"Fajín escorpashi"},"sell_price":13,"preview_item":` + preview + `}`))
+	})
+	info, err := c.ItemInfo(context.Background(), "static-forever-eu", 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info
+}
+
+const armorPreview = `{
+	"binding":{"type":"ON_EQUIP","name":{"en_US":"Binds when equipped","es_ES":"Se liga al equiparlo"}},
+	"unique_equipped":{"en_US":"Unique","es_ES":"Único"},
+	"inventory_type":{"type":"WAIST","name":{"en_US":"Waist","es_ES":"Cintura"}},
+	"item_subclass":{"id":2,"name":{"en_US":"Leather","es_ES":"Cuero"}},
+	"armor":{"value":68,"display":{"display_string":{"en_US":"68 Armor","es_ES":"68 armadura"},"color":{"r":255}}},
+	"stats":[
+		{"type":{"type":"AGILITY"},"value":10,"display":{"display_string":{"en_US":"+10 Agility","es_ES":"+10 agilidad"}}},
+		{"type":{"type":"STRENGTH"},"value":8,"display":{"display_string":{"en_US":"+8 Strength","es_ES":"+8 fuerza"}}}
+	],
+	"durability":{"value":30,"display_string":{"en_US":"Durability 30 / 30","es_ES":"Durabilidad 30 / 30"}},
+	"requirements":{"level":{"value":40,"display_string":{"en_US":"Requires Level 40","es_ES":"Necesitas ser de nivel 40"}}},
+	"spells":[{"spell":{"id":1},"description":{"en_US":"Equip: Increases your chance to dodge an attack by 1%.","es_ES":"Equipar: Aumenta tu probabilidad de esquivar un ataque un 1%."}}],
+	"description":{"en_US":"A well-made sash.","es_ES":"Un fajín bien hecho."}
+}`
+
+func TestItemInfoWritesTheTooltipInTheOrderOfTheGame(t *testing.T) {
+	info := itemWith(t, armorPreview)
+	want := "Binds when equipped\nUnique\nWaist · Leather\n68 Armor\n+10 Agility\n+8 Strength\nDurability 30 / 30\nRequires Level 40\n" +
+		"Equip: Increases your chance to dodge an attack by 1%.\nA well-made sash."
+	if info.Tooltip != want {
+		t.Errorf("tooltip =\n%s\nwant\n%s", info.Tooltip, want)
+	}
+	wantES := "Se liga al equiparlo\nÚnico\nCintura · Cuero\n68 armadura\n+10 agilidad\n+8 fuerza\nDurabilidad 30 / 30\nNecesitas ser de nivel 40\n" +
+		"Equipar: Aumenta tu probabilidad de esquivar un ataque un 1%.\nUn fajín bien hecho."
+	if info.TooltipES != wantES {
+		t.Errorf("Spanish tooltip =\n%s\nwant\n%s", info.TooltipES, wantES)
+	}
+}
+
+func TestTheTooltipOfAWeaponHasItsDamageAndSpeed(t *testing.T) {
+	info := itemWith(t, `{
+		"inventory_type":{"type":"WEAPON","name":{"en_US":"One-Hand"}},
+		"item_subclass":{"id":15,"name":{"en_US":"Dagger"}},
+		"weapon":{
+			"damage":{"min_value":19,"max_value":37,"display_string":{"en_US":"19 - 37 Damage"}},
+			"attack_speed":{"value":1600,"display_string":{"en_US":"Speed 1.60"}},
+			"dps":{"value":17.5,"display_string":{"en_US":"(17.5 damage per second)"}}
+		}}`)
+	if want := "One-Hand · Dagger\n19 - 37 Damage\nSpeed 1.60\n(17.5 damage per second)"; info.Tooltip != want {
+		t.Errorf("tooltip =\n%s\nwant\n%s", info.Tooltip, want)
+	}
+}
+
+func TestTheTooltipLeavesOutWhatTheGameDoesNotShow(t *testing.T) {
+	// a material: nothing to equip and the game hides its subclass; only that it is a crafting reagent
+	info := itemWith(t, `{
+		"inventory_type":{"type":"NON_EQUIP","name":{"en_US":"Non-equippable"}},
+		"item_subclass":{"id":7,"name":{"en_US":"Metal & Stone"}},"is_subclass_hidden":true,
+		"crafting_reagent":{"en_US":"Crafting Reagent","es_ES":"Componente de profesión"}}`)
+	if info.Tooltip != "Crafting Reagent" || info.TooltipES != "Componente de profesión" {
+		t.Errorf("tooltip = %q / %q, want only the crafting reagent line", info.Tooltip, info.TooltipES)
+	}
+}
+
+func TestTheTooltipKeepsTheParagraphsOfALongTextApart(t *testing.T) {
+	info := itemWith(t, `{"spells":[{"description":{"en_US":"Use: Places a Seed Hybridizer. \r\n\r\nMay be placed over an Incense Candle. (1 Hr Cooldown)"}}]}`)
+	if want := "Use: Places a Seed Hybridizer.\nMay be placed over an Incense Candle. (1 Hr Cooldown)"; info.Tooltip != want {
+		t.Errorf("tooltip = %q, want %q", info.Tooltip, want)
+	}
+}
+
+func TestALineWithoutSpanishTextStaysInEnglishInTheSpanishTooltip(t *testing.T) {
+	info := itemWith(t, `{"binding":{"name":{"en_US":"Binds when picked up","es_ES":"Se liga al recogerlo"}},"description":{"en_US":"Only in English."}}`)
+	if info.TooltipES != "Se liga al recogerlo\nOnly in English." {
+		t.Errorf("Spanish tooltip = %q, want the Spanish line and the English one that has no translation", info.TooltipES)
+	}
+}
+
+func TestAnItemWithNothingToShowHasAnEmptyTooltip(t *testing.T) {
+	for name, preview := range map[string]string{"no preview": `null`, "empty preview": `{}`, "nothing in it": `{"sell_price":{"value":5}}`} {
+		if info := itemWith(t, preview); info.Tooltip != "" || info.TooltipES != "" {
+			t.Errorf("%s: tooltip = %q / %q, want none", name, info.Tooltip, info.TooltipES)
+		}
+	}
+}
+
+func TestAnUnexpectedShapeInOneFieldCostsOnlyThatLine(t *testing.T) {
+	info := itemWith(t, `{"binding":"oops","armor":{"display":{"display_string":{"en_US":"68 Armor"}}},"stats":"none","requirements":{"level":{"display_string":{"en_US":"Requires Level 40"}}}}`)
+	if info.Name != "Scorpashi Sash" {
+		t.Errorf("name = %q: a bad tooltip must not cost the name", info.Name)
+	}
+	if info.Tooltip != "68 Armor\nRequires Level 40" {
+		t.Errorf("tooltip = %q, want the fields that were readable", info.Tooltip)
+	}
+}
+
 func TestItemInfoStillReturnsTheNameWhenThereIsNoIcon(t *testing.T) {
 	c := fakeBlizzard(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/data/wow/media/item/7" {

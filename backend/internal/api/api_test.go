@@ -823,6 +823,7 @@ type planBody struct {
 		ReturnPct  float64 `json:"returnPct"`
 		RiskPct    float64 `json:"riskPct"`
 		SoldPerDay float64 `json:"soldPerDay"`
+		Tooltip    string  `json:"tooltip"`
 	} `json:"picks"`
 }
 
@@ -1139,6 +1140,7 @@ type valuationBody []struct {
 	ID       int    `json:"id"`
 	Name     string `json:"name"`
 	Icon     string `json:"icon"`
+	Tooltip  string `json:"tooltip"`
 	Insights *struct {
 		ListPrice      int64   `json:"listPrice"`
 		NetAtListPrice int64   `json:"netAtListPrice"`
@@ -1233,5 +1235,57 @@ func TestValuationRejectsBadQuestions(t *testing.T) {
 	}
 	if rec := get(t, h, "/api/valuation?realm=110&ids="+strings.Join(many[:100], ",")); rec.Code != 200 {
 		t.Errorf("100 items: code = %d, want 200", rec.Code)
+	}
+}
+
+// --- the tooltip of an item ---
+
+const (
+	linenTooltip   = "Crafting Reagent"
+	linenTooltipES = "Componente de profesión"
+)
+
+func TestSearchResultsCarryTheTooltipInTheLanguageAsked(t *testing.T) {
+	h, st := setup(t)
+	st.SaveItem(7, "Linen Cloth", "", 13)
+	st.SaveItemSpanish(7, "Paño de lino", "Objeto comerciable")
+	st.SaveItemTooltip(7, linenTooltip, linenTooltipES)
+	save(t, st, 110, time.Now(), stat(7, 28, 30))
+	for url, want := range map[string]string{
+		"/api/items?q=linen&realm=110":        linenTooltip,
+		"/api/items?q=lino&realm=110&lang=es": linenTooltipES,
+	} {
+		var got []struct {
+			Tooltip string `json:"tooltip"`
+		}
+		if rec := get(t, h, url); rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &got) != nil || len(got) != 1 || got[0].Tooltip != want {
+			t.Errorf("%s: body %s, want tooltip %q", url, rec.Body, want)
+		}
+	}
+}
+
+func TestThePlanCarriesTheTooltipOfEachPick(t *testing.T) {
+	h, st := flipMarket(t)
+	st.SaveItemTooltip(7, linenTooltip, linenTooltipES)
+	for query, want := range map[string]string{"": linenTooltip, "&lang=es": linenTooltipES} {
+		var got planBody
+		json.Unmarshal(get(t, h, "/api/plan?realm=110&budget=10000000"+query).Body.Bytes(), &got)
+		if len(got.Picks) != 1 || got.Picks[0].Tooltip != want {
+			t.Errorf("%q: picks = %+v, want tooltip %q", query, got.Picks, want)
+		}
+	}
+}
+
+func TestValuationCarriesTheTooltipOfEachItem(t *testing.T) {
+	h, st := setup(t)
+	st.SaveItem(7, "Linen Cloth", "", 13)
+	st.SaveItemSpanish(7, "Paño de lino", "Objeto comerciable")
+	st.SaveItemTooltip(7, linenTooltip, linenTooltipES)
+	st.SaveItem(9, "Wool Cloth", "", 5) // no tooltip fetched yet
+	for query, want := range map[string]string{"": linenTooltip, "&lang=es": linenTooltipES} {
+		got := valuationOf(t, h, "realm=110&ids=7,9"+query)
+		if got[0].Tooltip != want || got[1].Tooltip != "" {
+			t.Errorf("%q: got %+v, want %q for item 7 and none for item 9", query, got, want)
+		}
 	}
 }

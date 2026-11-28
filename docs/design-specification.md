@@ -86,7 +86,7 @@ Facts that shaped the design (found by probing and from Blizzard's docs):
 | Table | Key | Content |
 |---|---|---|
 | `snapshots` | (realm_id = house id, item_id, ts) | `min`, `median`, `avg`, `quantity` per item and moment, plus the **cheap tier** (`cheap_qty`, `cheap_avg`: the units priced within 10% of the lowest and their average, and `variants`: how many different products share the item id among the listings; all NULL before they were stored); `ts` is Blizzard's publication time (unix seconds). Index on `ts`. |
-| `items` | id | `name`, `icon`, `vendor_sell`, `class_id`, `class_name`, `name_es`, `class_name_es`. NULL means not fetched yet (for `name_es`: named before Spanish existed, so `FillSpanishNames` backfills it); `icon` "" and `class_id` -1 mean fetched and absent. |
+| `items` | id | `name`, `icon`, `vendor_sell`, `class_id`, `class_name`, `name_es`, `class_name_es`, `tooltip`, `tooltip_es`. NULL means not fetched yet (for `name_es` and `tooltip`: named before they existed, so `FillItemTexts` backfills them); a `tooltip` of "" means fetched and nothing to show; `icon` "" and `class_id` -1 mean fetched and absent. |
 | `item_kinds` | item_id | `commodity` 1/0, set from the document the item was listed in. |
 | `flows` | (house_id, item_id, ts) | `sold_low`, `sold_high`, `sales`, `listed`, and `sold_value_low` (copper the `sold_low` units were listed at; NULL before it was recorded). Index on `ts`. |
 
@@ -172,11 +172,11 @@ Every item endpoint takes `realm` = a **market (house) id**. Without it, the fir
 | Endpoint | Returns |
 |---|---|
 | `GET /api/realms` | rulesets with only their houses that have data: `[{id, name, houses:[{id, faction}]}]` |
-| `GET /api/items?q=&realm=&category=&sort=&dir=&lang=` | up to 20 items by name; with only `category`, up to 50 most listed; 400 if neither. `sort=price` orders by the lowest buyout, highest first; `sort=sold-low` / `sort=sold-high` by the units sold (`flows.sold_low` / `sold_high`) in the last 7 days; highest first unless `dir=asc` (`dir=desc` is the default, anything else a 400); ties by name; any other `sort` is a 400. By price, items on sale in the latest snapshot always come before ones last seen earlier, in either direction. Every item carries `soldLow`/`soldHigh`, the sums of `flows` over that window. `lang=es` returns the Spanish name (English where there is none) and a typed name matches either language; `lang` other than `en`/`es` is a 400 |
-| `GET /api/plan?realm=&budget=&lang=&mode=` | the investment plan for `budget` copper (1 to 2147483647, else 400); `mode=pro` keeps only items with a technical buy signal and adds `technical` to each pick, `mode=standard` (default) does not, anything else is 400: `{mode, budget, spent, unspent, revenue, profit, returnPct, cutPercent, picks:[{id,name,icon,units,buy,sell,net,cost,profit,returnPct,riskPct,daysToSell,soldPerDay}]}`; `picks` is `[]` when nothing qualifies |
+| `GET /api/items?q=&realm=&category=&sort=&dir=&lang=` | up to 20 items by name (each with its `tooltip`); with only `category`, up to 50 most listed; 400 if neither. `sort=price` orders by the lowest buyout, highest first; `sort=sold-low` / `sort=sold-high` by the units sold (`flows.sold_low` / `sold_high`) in the last 7 days; highest first unless `dir=asc` (`dir=desc` is the default, anything else a 400); ties by name; any other `sort` is a 400. By price, items on sale in the latest snapshot always come before ones last seen earlier, in either direction. Every item carries `soldLow`/`soldHigh`, the sums of `flows` over that window. `lang=es` returns the Spanish name (English where there is none) and a typed name matches either language; `lang` other than `en`/`es` is a 400 |
+| `GET /api/plan?realm=&budget=&lang=&mode=` | the investment plan for `budget` copper (1 to 2147483647, else 400); `mode=pro` keeps only items with a technical buy signal and adds `technical` to each pick, `mode=standard` (default) does not, anything else is 400: `{mode, budget, spent, unspent, revenue, profit, returnPct, cutPercent, picks:[{id,name,icon,tooltip,units,buy,sell,net,cost,profit,returnPct,riskPct,daysToSell,soldPerDay}]}`; `picks` is `[]` when nothing qualifies |
 | `GET /api/categories?realm=&lang=` | categories sold in the market, by name: `[{id, name, soldLow, soldHigh}]`, the units sold in each over the last 7 days; `lang=es` names them in Spanish (one entry per category even while only some items have a Spanish name) |
 | `GET /api/items/{id}/history?realm=&days=` | snapshots (default 7 days, capped at retention) |
-| `GET /api/valuation?realm=&ids=&lang=` | an inventory's worth: `[{id, name, icon, insights}]` for 1 to 100 comma-separated item ids (positive whole numbers, repeats counted once, answered in the order asked; else 400); `insights` is the same object as the item insights, or `null` without prices in this market; an id with no item record has an empty `name`; stores nothing |
+| `GET /api/valuation?realm=&ids=&lang=` | an inventory's worth: `[{id, name, icon, tooltip, insights}]` for 1 to 100 comma-separated item ids (positive whole numbers, repeats counted once, answered in the order asked; else 400); `insights` is the same object as the item insights, or `null` without prices in this market; an id with no item record has an empty `name`; stores nothing |
 | `GET /api/items/{id}/insights?realm=` | insights, advice, the 7-day demand reading and `technical` (`{rsi, rsiZone, volumeRatio, volumeConfirms, signal}`); 404 without prices |
 | `GET /api/items/{id}/flow?realm=&days=` | the stored sales-volume rows |
 | `GET /api/status?realm=` | `{updatedAt}`, the market's newest snapshot (null if none) |
@@ -243,6 +243,17 @@ the third.
 `server.analyse(realm, id, pts)` is the one place that turns an item's history into the insights response (cut, facts,
 advice, demand, technical analysis): the item route and `/api/valuation` both call it. `Store.ItemRefs(ids, lang)` gives
 names and icons by id in one query (`COALESCE(NULLIF(name_es,''), name)` for Spanish).
+
+`blizzard.ItemInfo` also carries the item's tooltip (`tooltip.go`): `tooltipOf` reads the `preview_item` of the static item
+document, which Blizzard serves with every text already written and translated, and keeps the lines the game shows in its
+order: binding, uniqueness, slot and type (no slot line for `NON_EQUIP`, no subclass when `is_subclass_hidden`), weapon
+damage, speed and dps, armor, stats, charges, durability, level and skill requirements, the crafting reagent mark, the
+effects (`spells[].description`) and the description. Text with line breaks becomes one line per paragraph. It is best
+effort: a field of an unexpected shape costs its own line (`json.Unmarshal` skips it), never the item's name. The Spanish
+tooltip takes each line from es_ES or es_MX and falls back to the English line, so it has no gaps. About half of the
+items have a description or an effect, and almost all trade goods only the reagent mark. It is stored with the name
+(`SaveItemTooltip`, done after `SaveItemSpanish`, which an `INSERT OR REPLACE` of the item would otherwise erase) and read
+by `tooltipColumn` (Spanish, else English, else "").
 
 ### 5.6 `notify` (FR-7.4–7.6)
 
@@ -403,3 +414,4 @@ never through a shell.
 | 2026-11-28 | Added `/api/valuation` and `Store.ItemRefs`, and moved the insights analysis into `server.analyse`. |
 | 2026-11-28 | Added the inventory (frontend `holdings.ts`, `Inventory`, `AddToInventory`, shared `coins.ts`, `CoinInputs`, `advice.ts`). |
 | 2026-11-28 | The Pro switch moved from the header into the investment planner card. |
+| 2026-11-28 | Added the item tooltip: `blizzard/tooltip.go`, `items.tooltip` and `tooltip_es`, `FillItemTexts` (was `FillSpanishNames`), and `tooltip` in the lists. |

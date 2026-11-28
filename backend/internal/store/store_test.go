@@ -3,6 +3,8 @@ package store
 import (
 	"database/sql"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"testing"
 	"time"
 
@@ -612,12 +614,91 @@ func TestCategoriesComeInSpanishWhenAsked(t *testing.T) {
 
 func TestItemsWithoutASpanishNameAreListedForBackfilling(t *testing.T) {
 	s := categorised(t)
+	for _, id := range []int{7, 8, 9} {
+		must(t, s.SaveItemTooltip(id, "", "")) // their tooltips are done: only the Spanish names are in question
+	}
 	must(t, s.SaveItemSpanish(7, "Paño de lino", "Objeto comerciable"))
 	must(t, s.SaveItemSpanish(9, "", "")) // fetched, Blizzard has no Spanish text: do not ask again
-	ids, err := s.ItemsMissingSpanish(10)
+	ids, err := s.ItemsMissingTexts(10)
 	must(t, err)
 	if len(ids) != 1 || ids[0] != 8 {
 		t.Fatalf("got %v, want only the vest", ids)
+	}
+}
+
+func TestItemsWithoutATooltipAreListedForBackfillingToo(t *testing.T) {
+	s := categorised(t)
+	for _, id := range []int{7, 8, 9} {
+		must(t, s.SaveItemSpanish(id, "x", "x")) // every Spanish name is there
+	}
+	must(t, s.SaveItemTooltip(7, "Crafting Reagent", "Componente de profesión"))
+	must(t, s.SaveItemTooltip(9, "", "")) // fetched: the item has nothing to show, do not ask again
+	ids, err := s.ItemsMissingTexts(10)
+	must(t, err)
+	if len(ids) != 1 || ids[0] != 8 {
+		t.Fatalf("got %v, want only the vest, whose tooltip was never fetched", ids)
+	}
+}
+
+func TestAnItemMissingEitherTextIsListedOnce(t *testing.T) {
+	s := categorised(t)
+	must(t, s.SaveItemSpanish(7, "Paño de lino", "Objeto comerciable")) // 7: no tooltip; 8 and 9: neither
+	ids, err := s.ItemsMissingTexts(10)
+	must(t, err)
+	if len(ids) != 3 {
+		t.Fatalf("got %v, want the three items once each", ids)
+	}
+}
+
+// tooltips gives the cloth a tooltip in both languages, the vest one in English only and the bandage none yet.
+func tooltips(t *testing.T, s *Store) {
+	t.Helper()
+	must(t, s.SaveItemSpanish(7, "Paño de lino", "Objeto comerciable"))
+	must(t, s.SaveItemTooltip(7, "Crafting Reagent", "Componente de profesión"))
+	must(t, s.SaveItemTooltip(8, "Binds when equipped\nChest · Cloth", ""))
+}
+
+func TestResultsCarryTheTooltipInTheLanguageAsked(t *testing.T) {
+	s := categorised(t)
+	tooltips(t, s)
+	got := map[string]map[string]string{}
+	for _, lang := range []string{"", "es"} {
+		res, err := s.SearchItems(110, ItemQuery{Query: "linen", Limit: 10, Lang: lang})
+		must(t, err)
+		got[lang] = map[string]string{}
+		for _, r := range res {
+			got[lang][strconv.Itoa(r.ID)] = r.Tooltip
+		}
+	}
+	want := map[string]map[string]string{
+		"":   {"7": "Crafting Reagent", "8": "Binds when equipped\nChest · Cloth", "9": ""},
+		"es": {"7": "Componente de profesión", "8": "Binds when equipped\nChest · Cloth", "9": ""}, // the vest has no Spanish tooltip yet: English
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestInvestmentCandidatesCarryTheTooltip(t *testing.T) {
+	s := market(t)
+	must(t, s.SaveItemTooltip(1, "Crafting Reagent", "Componente de profesión"))
+	for lang, want := range map[string]string{"": "Crafting Reagent", "es": "Componente de profesión"} {
+		got, err := s.InvestmentCandidates(110, 5, lang, map[int]bool{1: true}, 10)
+		must(t, err)
+		if len(got) != 1 || got[0].Tooltip != want {
+			t.Errorf("lang %q: got %+v, want tooltip %q", lang, got, want)
+		}
+	}
+}
+
+func TestItemRefsCarryTheTooltipInTheLanguageAsked(t *testing.T) {
+	s := categorised(t)
+	tooltips(t, s)
+	en, err := s.ItemRefs([]int{7, 8, 9}, "")
+	must(t, err)
+	es, _ := s.ItemRefs([]int{7, 8, 9}, LangSpanish)
+	if en[7].Tooltip != "Crafting Reagent" || es[7].Tooltip != "Componente de profesión" || es[8].Tooltip != "Binds when equipped\nChest · Cloth" || en[9].Tooltip != "" {
+		t.Errorf("en %+v, es %+v", en, es)
 	}
 }
 

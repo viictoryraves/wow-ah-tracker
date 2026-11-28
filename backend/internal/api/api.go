@@ -343,6 +343,7 @@ type valuation struct {
 	ID       int               `json:"id"`
 	Name     string            `json:"name"`
 	Icon     string            `json:"icon"`
+	Tooltip  string            `json:"tooltip"` // what the game shows for the item, one line per row
 	Insights *insightsResponse `json:"insights"`
 }
 
@@ -393,7 +394,7 @@ func (s *server) valuation(w http.ResponseWriter, r *http.Request) {
 	since := time.Now().Add(-time.Duration(s.maxDays) * 24 * time.Hour)
 	out := make([]valuation, 0, len(ids))
 	for _, id := range ids {
-		v := valuation{ID: id, Name: refs[id].Name, Icon: refs[id].Icon}
+		v := valuation{ID: id, Name: refs[id].Name, Icon: refs[id].Icon, Tooltip: refs[id].Tooltip}
 		pts, err := s.st.History(realm, id, since)
 		if err != nil {
 			http.Error(w, "internal error", http.StatusInternalServerError)
@@ -498,6 +499,7 @@ type planPick struct {
 	ID         int     `json:"id"`
 	Name       string  `json:"name"`
 	Icon       string  `json:"icon"`
+	Tooltip    string  `json:"tooltip"`    // what the game shows for the item, one line per row
 	Units      int     `json:"units"`      // how many to buy
 	Buy        int64   `json:"buy"`        // average price per unit
 	Sell       int64   `json:"sell"`       // the usual price it sells at
@@ -618,7 +620,7 @@ func (s *server) plan(w http.ResponseWriter, r *http.Request) {
 	for _, p := range plan.Picks {
 		o := byID[p.ItemID]
 		out.Picks = append(out.Picks, planPick{
-			ID: p.ItemID, Name: o.Name, Icon: o.Icon, Units: p.Units, Buy: p.Buy, Sell: p.Sell, Net: p.Net,
+			ID: p.ItemID, Name: o.Name, Icon: o.Icon, Tooltip: o.Tooltip, Units: p.Units, Buy: p.Buy, Sell: p.Sell, Net: p.Net,
 			Cost: p.Cost, Profit: p.Profit, ReturnPct: p.ReturnPct, RiskPct: p.RiskPct, DaysToSell: p.DaysToSell, SoldPerDay: p.SoldPerDay,
 		})
 		if ta, ok := analyses[p.ItemID]; ok {

@@ -294,6 +294,9 @@ func (i *Ingester) FillItemNames(ctx context.Context, limit int) error {
 		if err := i.st.SaveItemSpanish(id, info.NameES, info.ClassNameES); err != nil {
 			return err
 		}
+		if err := i.st.SaveItemTooltip(id, info.Tooltip, info.TooltipES); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -338,11 +341,11 @@ func (i *Ingester) noteLookupFailure(id int, err error) {
 	i.mu.Unlock()
 }
 
-// FillSpanishNames fetches the Spanish names of up to limit items that were named before Spanish existed.
-// New items get both languages from the same request in FillItemNames, so this only backfills. An item
-// Blizzard has no Spanish text for is marked as done and keeps its English name.
-func (i *Ingester) FillSpanishNames(ctx context.Context, limit int) error {
-	ids, err := i.st.ItemsMissingSpanish(limit + i.unknownCount())
+// FillItemTexts fetches the Spanish name and the tooltip of up to limit items that were named before those
+// existed. New items get them from the same request in FillItemNames, so this only backfills. An item Blizzard
+// has no Spanish text or tooltip for is marked as done: it keeps its English name and shows no tooltip.
+func (i *Ingester) FillItemTexts(ctx context.Context, limit int) error {
+	ids, err := i.st.ItemsMissingTexts(limit + i.unknownCount())
 	if err != nil {
 		return err
 	}
@@ -356,6 +359,9 @@ func (i *Ingester) FillSpanishNames(ctx context.Context, limit int) error {
 			continue // retried next cycle, unless Blizzard does not know the item
 		}
 		if err := i.st.SaveItemSpanish(id, info.NameES, info.ClassNameES); err != nil {
+			return err
+		}
+		if err := i.st.SaveItemTooltip(id, info.Tooltip, info.TooltipES); err != nil {
 			return err
 		}
 	}
@@ -501,8 +507,8 @@ func (i *Ingester) maintain(ctx context.Context, retentionDays int) {
 		if err := i.FillItemNames(ctx, 500); err != nil && ctx.Err() == nil {
 			log.Printf("fill item names: %v", err)
 		}
-		if err := i.FillSpanishNames(ctx, 500); err != nil && ctx.Err() == nil {
-			log.Printf("fill Spanish names: %v", err)
+		if err := i.FillItemTexts(ctx, 500); err != nil && ctx.Err() == nil {
+			log.Printf("fill item texts: %v", err)
 		}
 		if _, err := i.Cleanup(retentionDays); err != nil {
 			log.Printf("cleanup: %v", err)

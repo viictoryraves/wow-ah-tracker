@@ -49,7 +49,7 @@ One user: a Forever player on a Mac who wants to watch prices.
 | FR-1.7 | A ruleset whose houses return no data is checked again every hour and reported once in the log. | ✅ |
 | FR-1.8 | One failing house never prevents the others from being stored. | ✅ |
 | FR-1.9 | Snapshots older than the retention period (30 days, never more) are deleted automatically. | ✅ |
-| FR-1.10 | Item names, icons, vendor prices, categories and kinds (commodity or single) are looked up in the background, in batches, without delaying polling. Names and categories are kept in English and in Spanish (Spain), from the same Blizzard request; items named before Spanish existed are backfilled in the background. Items Blizzard has no record of are left alone for a day instead of being asked about every round, so they cannot hold up the others. | ✅ |
+| FR-1.10 | Item names, icons, vendor prices, categories and kinds (commodity or single) are looked up in the background, in batches, without delaying polling. Names and categories are kept in English and in Spanish (Spain), from the same Blizzard request; items named before Spanish or the tooltips existed are backfilled in the background. Items Blizzard has no record of are left alone for a day instead of being asked about every round, so they cannot hold up the others. | ✅ |
 | FR-1.11 | Which rulesets are tracked is configurable; PvP is the default because each ruleset adds about 20,000 stored rows per hour. | ✅ |
 | FR-1.12 | The house IDs of each ruleset come from a fixed mapping inferred from live data, because Blizzard does not say which house belongs to which ruleset. PvP and Normal are well supported, Roleplay and Roleplay PvP less so. | 🟡 |
 
@@ -84,6 +84,7 @@ One user: a Forever player on a Mac who wants to watch prices.
 | FR-3.16 | The whole page can be used in **English or Spanish (Spain)**: labels, messages, insights, demand text, chart text and notes, plus numbers, percentages ("12,3 %"), dates and times, and the coin letters (oro, plata, cobre). A two-button toggle in the header shows both languages, each named in itself, and marks the current one. The first visit follows the browser (any Spanish gives Spanish, anything else English); a choice is remembered and wins afterwards. Changing language reloads the item and category names without closing the open item, and sets the page language and title. | ✅ |
 | FR-3.17 | An item that was not on sale in the market's latest snapshot is marked "Not listed now", its price is called the "Last price seen" and not the lowest now, and a price sort lists the items on sale before it. | ✅ |
 | FR-3.18 | Names are looked up for the items worth the most on the market first (lowest price × units listed), so the dear and the popular items appear in the lists before the long tail. | ✅ |
+| FR-3.19 | Every item in a search or browse result, in the investment plan and in the inventory comes with its **tooltip**: the lines the game shows when the item is hovered, in the game's own order and wording and in Spanish (Spain) on request: binding and uniqueness, slot and type, damage and speed or armor, stats, charges and durability, requirements, the crafting reagent mark, the use and equip effects and the description. Lines come from Blizzard's static data and are kept with the item's name; an item with nothing to show has an empty tooltip. | ✅ |
 | FR-3.6 | The ruleset, faction, search, category, sort order and item are kept in the address, so a view can be shared and reloaded. An unknown market falls back to the first one. | ✅ |
 | FR-3.7 | Loading, empty and error states are shown; the page says when no market has data yet. | ✅ |
 | FR-3.8 | Keyboard focus moves to the item heading when an item is picked. | ✅ |
@@ -235,4 +236,5 @@ Blizzard publishes no sales and no buyers, so these are **estimates** from listi
 | 2026-11-21 | Added the investment planner (FR-9.*): budget in, up to ten items to buy with units, buy and sell prices after the cut, profit, return and risk. |
 | 2026-11-28 | Added the valuation of a list of items (FR-11.1), the base of the inventory. |
 | 2026-11-28 | Added the inventory (FR-11.2 to 11.6): what was bought and at what price, valued after the cut, kept in the browser. |
+| 2026-11-28 | Added the item tooltip (FR-3.19) to the data and the lists.
 | 2026-11-28 | Added technical analysis (FR-10.*): RSI and volume signals (buy, sell, hold) in the insights and in the plan's pro mode, with a Pro switch in the investment planner. |
