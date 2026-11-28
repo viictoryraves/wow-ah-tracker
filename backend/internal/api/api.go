@@ -68,6 +68,7 @@ func Handler(st *store.Store, realms []Realm, maxDays int, rules Rules) http.Han
 	mux.HandleFunc("/api/categories", s.listCategories)
 	mux.HandleFunc("/api/status", s.status)
 	mux.HandleFunc("/api/plan", s.plan)
+	mux.HandleFunc("/api/valuation", s.valuation)
 	mux.HandleFunc("/api/items/", s.item)
 	return mux
 }
@@ -297,27 +298,118 @@ func (s *server) item(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, pts)
 		return
 	}
-	cut, depositRate := s.rulesFor(realm)
-	in, ok := insights.Compute(pts, cut)
+	res, ok, err := s.analyse(realm, itemID, pts)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
 	if !ok {
 		http.Error(w, "no price data for this item", http.StatusNotFound)
 		return
 	}
+	writeJSON(w, res)
+}
+
+// analyse is everything the insights say about an item in a market: the buy and sell advice net of the cut, how it
+// sells and what its technical analysis says. pts are the item's snapshots there, oldest first; ok is false when
+// there are none.
+func (s *server) analyse(realm, itemID int, pts []store.Point) (insightsResponse, bool, error) {
+	cut, depositRate := s.rulesFor(realm)
+	in, ok := insights.Compute(pts, cut)
+	if !ok {
+		return insightsResponse{}, false, nil
+	}
 	facts, err := s.st.ItemFacts(itemID)
 	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
+		return insightsResponse{}, false, err
 	}
 	in = insights.Advise(in, insights.Facts{Commodity: facts.Commodity, VendorSell: facts.VendorSell}, depositRate)
 
 	recentPts, flows, err := s.recent(realm, itemID, pts)
 	if err != nil {
-		http.Error(w, "internal error", http.StatusInternalServerError)
-		return
+		return insightsResponse{}, false, err
 	}
 	d := insights.ComputeDemand(recentPts, flows)
 	in.Demand = &d
-	writeJSON(w, insightsResponse{Insights: in, Technical: technical.Analyse(recentPts, flows)})
+	return insightsResponse{Insights: in, Technical: technical.Analyse(recentPts, flows)}, true, nil
+}
+
+// maxValuationItems is how many items one valuation may ask about.
+const maxValuationItems = 100
+
+// valuation is one item of an inventory: its name and what the market says about it now (nil when there are no
+// prices for it in this market).
+type valuation struct {
+	ID       int               `json:"id"`
+	Name     string            `json:"name"`
+	Icon     string            `json:"icon"`
+	Insights *insightsResponse `json:"insights"`
+}
+
+// idsParam reads ?ids=: a comma-separated list of 1 to maxValuationItems item ids, each a positive whole number.
+// An id given twice counts once. Anything else is a 400.
+func idsParam(w http.ResponseWriter, r *http.Request) ([]int, bool) {
+	var ids []int
+	seen := map[int]bool{}
+	for _, part := range strings.Split(r.URL.Query().Get("ids"), ",") {
+		id, err := strconv.Atoi(part)
+		if err != nil || id < 1 {
+			http.Error(w, "invalid ids", http.StatusBadRequest)
+			return nil, false
+		}
+		if !seen[id] {
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) > maxValuationItems {
+		http.Error(w, "too many ids", http.StatusBadRequest)
+		return nil, false
+	}
+	return ids, true
+}
+
+// valuation serves /api/valuation?realm=&ids=&lang=: for each item asked about, in the order asked, its name and its
+// insights in this market. It is how a list kept by the page (an inventory) is worth something: the server stores
+// nothing about whoever asks. Items with no record or no prices are still listed, without insights.
+func (s *server) valuation(w http.ResponseWriter, r *http.Request) {
+	realm, ok := s.realmParam(w, r)
+	if !ok {
+		return
+	}
+	lang, ok := langParam(w, r)
+	if !ok {
+		return
+	}
+	ids, ok := idsParam(w, r)
+	if !ok {
+		return
+	}
+	refs, err := s.st.ItemRefs(ids, lang)
+	if err != nil {
+		http.Error(w, "internal error", http.StatusInternalServerError)
+		return
+	}
+	since := time.Now().Add(-time.Duration(s.maxDays) * 24 * time.Hour)
+	out := make([]valuation, 0, len(ids))
+	for _, id := range ids {
+		v := valuation{ID: id, Name: refs[id].Name, Icon: refs[id].Icon}
+		pts, err := s.st.History(realm, id, since)
+		if err != nil {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		res, found, err := s.analyse(realm, id, pts)
+		if err != nil {
+			http.Error(w, "internal error", http.StatusInternalServerError)
+			return
+		}
+		if found {
+			v.Insights = &res
+		}
+		out = append(out, v)
+	}
+	writeJSON(w, out)
 }
 
 // insightsResponse is an item's insights plus the technical analysis of its price and volume.

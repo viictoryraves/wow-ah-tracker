@@ -176,6 +176,7 @@ Every item endpoint takes `realm` = a **market (house) id**. Without it, the fir
 | `GET /api/plan?realm=&budget=&lang=&mode=` | the investment plan for `budget` copper (1 to 2147483647, else 400); `mode=pro` keeps only items with a technical buy signal and adds `technical` to each pick, `mode=standard` (default) does not, anything else is 400: `{mode, budget, spent, unspent, revenue, profit, returnPct, cutPercent, picks:[{id,name,icon,units,buy,sell,net,cost,profit,returnPct,riskPct,daysToSell,soldPerDay}]}`; `picks` is `[]` when nothing qualifies |
 | `GET /api/categories?realm=&lang=` | categories sold in the market, by name: `[{id, name, soldLow, soldHigh}]`, the units sold in each over the last 7 days; `lang=es` names them in Spanish (one entry per category even while only some items have a Spanish name) |
 | `GET /api/items/{id}/history?realm=&days=` | snapshots (default 7 days, capped at retention) |
+| `GET /api/valuation?realm=&ids=&lang=` | an inventory's worth: `[{id, name, icon, insights}]` for 1 to 100 comma-separated item ids (positive whole numbers, repeats counted once, answered in the order asked; else 400); `insights` is the same object as the item insights, or `null` without prices in this market; an id with no item record has an empty `name`; stores nothing |
 | `GET /api/items/{id}/insights?realm=` | insights, advice, the 7-day demand reading and `technical` (`{rsi, rsiZone, volumeRatio, volumeConfirms, signal}`); 404 without prices |
 | `GET /api/items/{id}/flow?realm=&days=` | the stored sales-volume rows |
 | `GET /api/status?realm=` | `{updatedAt}`, the market's newest snapshot (null if none) |
@@ -238,6 +239,10 @@ every shortlisted candidate and drops those that are not a buy before `invest.Ma
 With the classic thresholds signals are rare on stable, cheap goods: when this was built, of the 114 items selling
 more than 10,000 a day, 2 were oversold and none overbought, and the pro plan held 0 picks in two markets and 1 in
 the third.
+
+`server.analyse(realm, id, pts)` is the one place that turns an item's history into the insights response (cut, facts,
+advice, demand, technical analysis): the item route and `/api/valuation` both call it. `Store.ItemRefs(ids, lang)` gives
+names and icons by id in one query (`COALESCE(NULLIF(name_es,''), name)` for Spanish).
 
 ### 5.6 `notify` (FR-7.4–7.6)
 
@@ -381,3 +386,4 @@ never through a shell.
 |---|---|
 | 2026-11-21 | First version, describing the system as built: Forever-only collection on Blizzard's schedule, SQLite model, insights, sales estimate, live fee rates, notifications, category browsing and the last-update refresh. |
 | 2026-11-28 | Added the `technical` package (RSI and volume signals), `technical` in the insights and `mode=pro` in the plan; the Pro switch, the technical section and the planner columns in the frontend. |
+| 2026-11-28 | Added `/api/valuation` and `Store.ItemRefs`, and moved the insights analysis into `server.analyse`. |

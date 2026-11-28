@@ -910,6 +910,25 @@ func TestWithoutMeasuredSalesNothingSoldPerDay(t *testing.T) {
 	}
 }
 
+func TestItemRefsGiveTheNameAndIconOfEachItemInTheLanguageAsked(t *testing.T) {
+	s := newStore(t)
+	must(t, s.SaveItem(1, "Linen Cloth", "https://icons/linen.jpg", 13))
+	must(t, s.SaveItemSpanish(1, "Paño de lino", "Objeto comerciable"))
+	must(t, s.SaveItem(2, "Wool Cloth", "", 5)) // no Spanish name yet, no icon
+	got, err := s.ItemRefs([]int{1, 2, 3}, "")
+	must(t, err)
+	if len(got) != 2 || got[1] != (ItemRef{Name: "Linen Cloth", Icon: "https://icons/linen.jpg"}) || got[2] != (ItemRef{Name: "Wool Cloth"}) {
+		t.Fatalf("got %+v, want the two known items in English and nothing for item 3", got)
+	}
+	es, _ := s.ItemRefs([]int{1, 2}, LangSpanish)
+	if es[1].Name != "Paño de lino" || es[2].Name != "Wool Cloth" {
+		t.Errorf("got %+v, want Spanish where there is a Spanish name and English otherwise", es)
+	}
+	if none, err := s.ItemRefs(nil, ""); err != nil || len(none) != 0 {
+		t.Errorf("no ids: got %v, %v", none, err)
+	}
+}
+
 func TestAnItemSoldInSeveralVariantsIsNeverACandidate(t *testing.T) {
 	s := newStore(t)
 	must(t, s.SaveItem(1, "Willow Cape", "", 0))

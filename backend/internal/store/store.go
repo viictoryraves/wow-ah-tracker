@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/manuel/wow-ah-tracker/internal/poller"
@@ -338,6 +339,44 @@ func (s *Store) ItemFacts(id int) (ItemFacts, error) {
 		return f, err
 	}
 	return f, nil
+}
+
+// ItemRef is what a list needs to show an item: its name (in the language asked, English where there is no
+// such name yet) and its icon URL ("" when it has none).
+type ItemRef struct {
+	Name string
+	Icon string
+}
+
+// ItemRefs looks up the named items among ids. An id the store has no item record for is left out of the answer.
+func (s *Store) ItemRefs(ids []int, lang string) (map[int]ItemRef, error) {
+	out := map[int]ItemRef{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	name := "name"
+	if lang == LangSpanish {
+		name = "COALESCE(NULLIF(name_es, ''), name)"
+	}
+	marks := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := s.db.Query(`SELECT id, `+name+`, COALESCE(icon, '') FROM items WHERE id IN (`+marks+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id int
+		var ref ItemRef
+		if err := rows.Scan(&id, &ref.Name, &ref.Icon); err != nil {
+			return nil, err
+		}
+		out[id] = ref
+	}
+	return out, rows.Err()
 }
 
 // ItemsMissingName lists up to limit item IDs that have prices but no complete

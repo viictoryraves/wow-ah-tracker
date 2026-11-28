@@ -1132,3 +1132,106 @@ func TestAnUnknownPlanModeIsRejected(t *testing.T) {
 		t.Errorf("code = %d, want 400", rec.Code)
 	}
 }
+
+// --- valuing a list of items (an inventory kept elsewhere) ---
+
+type valuationBody []struct {
+	ID       int    `json:"id"`
+	Name     string `json:"name"`
+	Icon     string `json:"icon"`
+	Insights *struct {
+		ListPrice      int64   `json:"listPrice"`
+		NetAtListPrice int64   `json:"netAtListPrice"`
+		CutPercent     float64 `json:"cutPercent"`
+		Technical      struct {
+			Signal string `json:"signal"`
+		} `json:"technical"`
+	} `json:"insights"`
+}
+
+// valuedMarket has item 7 on sale in house 110 (lowest 1000, usual 3000), item 9 known by name but with no prices
+// there, and nothing at all about item 12345.
+func valuedMarket(t *testing.T) http.Handler {
+	t.Helper()
+	h, st := setup(t)
+	st.SaveItem(7, "Linen Cloth", "https://icons/linen.jpg", 13)
+	st.SaveItemSpanish(7, "Paño de lino", "Objeto comerciable")
+	st.SaveItem(9, "Wool Cloth", "", 5)
+	save(t, st, 110, time.Now().Truncate(time.Second), poller.ItemStats{ItemID: 7, Min: 1000, Median: 3000, Avg: 3000, Quantity: 150})
+	save(t, st, 113, time.Now().Truncate(time.Second), poller.ItemStats{ItemID: 9, Min: 50, Median: 60, Avg: 60, Quantity: 10})
+	return h
+}
+
+func valuationOf(t *testing.T, h http.Handler, query string) valuationBody {
+	t.Helper()
+	var got valuationBody
+	rec := get(t, h, "/api/valuation?"+query)
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &got) != nil {
+		t.Fatalf("%s: code %d body %s", query, rec.Code, rec.Body)
+	}
+	return got
+}
+
+func TestValuationGivesEachItsNameAndWhatItWouldFetchAfterTheCut(t *testing.T) {
+	got := valuationOf(t, valuedMarket(t), "realm=110&ids=7,9,12345")
+	if len(got) != 3 || got[0].ID != 7 || got[1].ID != 9 || got[2].ID != 12345 {
+		t.Fatalf("got %+v, want the three items in the order asked", got)
+	}
+	linen := got[0]
+	// not known to be a commodity, so it is listed near the usual price: 3000, 2850 after the 5% cut
+	if linen.Name != "Linen Cloth" || linen.Icon != "https://icons/linen.jpg" || linen.Insights == nil ||
+		linen.Insights.ListPrice != 3000 || linen.Insights.NetAtListPrice != 2850 || linen.Insights.CutPercent != 5 || linen.Insights.Technical.Signal == "" {
+		t.Errorf("linen = %+v", linen)
+	}
+	if got[1].Name != "Wool Cloth" || got[1].Insights != nil {
+		t.Errorf("item 9 = %+v, want its name and no insights: no prices in this market", got[1])
+	}
+	if got[2].Name != "" || got[2].Insights != nil {
+		t.Errorf("item 12345 = %+v, want it listed without a name or insights", got[2])
+	}
+}
+
+func TestValuationFollowsTheMarketAndTheLanguage(t *testing.T) {
+	h := valuedMarket(t)
+	if got := valuationOf(t, h, "realm=110&ids=7&lang=es"); got[0].Name != "Paño de lino" {
+		t.Errorf("name = %q, want the Spanish one", got[0].Name)
+	}
+	if got := valuationOf(t, h, "realm=113&ids=7"); got[0].Insights != nil {
+		t.Errorf("item 7 has no prices at the Horde house, got %+v", got[0].Insights)
+	}
+	if got := valuationOf(t, h, "realm=116&ids=7"); got[0].Insights != nil {
+		t.Errorf("nor at Blackwater, got %+v", got[0].Insights)
+	}
+}
+
+func TestValuationAsksOnceForAnItemListedTwice(t *testing.T) {
+	if got := valuationOf(t, valuedMarket(t), "realm=110&ids=7,7,9,7"); len(got) != 2 || got[0].ID != 7 || got[1].ID != 9 {
+		t.Errorf("got %+v, want 7 and 9 once each", got)
+	}
+}
+
+func TestValuationRejectsBadQuestions(t *testing.T) {
+	h := valuedMarket(t)
+	var many []string
+	for i := 1; i <= 101; i++ {
+		many = append(many, strconv.Itoa(i))
+	}
+	for name, q := range map[string]string{
+		"no ids":         "realm=110",
+		"empty ids":      "realm=110&ids=",
+		"not a number":   "realm=110&ids=7,abc",
+		"zero":           "realm=110&ids=0",
+		"negative":       "realm=110&ids=-4",
+		"an empty entry": "realm=110&ids=7,,9",
+		"too many":       "realm=110&ids=" + strings.Join(many, ","),
+		"unknown market": "realm=999&ids=7",
+		"unknown tongue": "realm=110&ids=7&lang=klingon",
+	} {
+		if rec := get(t, h, "/api/valuation?"+q); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: code = %d, want 400", name, rec.Code)
+		}
+	}
+	if rec := get(t, h, "/api/valuation?realm=110&ids="+strings.Join(many[:100], ",")); rec.Code != 200 {
+		t.Errorf("100 items: code = %d, want 200", rec.Code)
+	}
+}
