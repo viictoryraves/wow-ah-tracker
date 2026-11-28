@@ -13,6 +13,7 @@ import (
 	"github.com/manuel/wow-ah-tracker/internal/poller"
 	"github.com/manuel/wow-ah-tracker/internal/rates"
 	"github.com/manuel/wow-ah-tracker/internal/store"
+	"github.com/manuel/wow-ah-tracker/internal/technical"
 )
 
 // House is one auction house, i.e. one market whose prices are stored under ID.
@@ -190,6 +191,24 @@ func langParam(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return "", false
 }
 
+// The plan modes: the standard one, and the pro one that also requires a technical buy signal.
+const (
+	modeStandard = "standard"
+	modePro      = "pro"
+)
+
+// modeParam reads ?mode=: "standard" (the default) or "pro". Anything else is a 400.
+func modeParam(w http.ResponseWriter, r *http.Request) (string, bool) {
+	switch mode := r.URL.Query().Get("mode"); mode {
+	case "", modeStandard:
+		return modeStandard, true
+	case modePro:
+		return modePro, true
+	}
+	http.Error(w, "invalid mode", http.StatusBadRequest)
+	return "", false
+}
+
 // status serves /api/status?realm=: when the market's prices were last updated, so a page can show
 // it and reload when a newer snapshot arrives. updatedAt is null before the first snapshot.
 func (s *server) status(w http.ResponseWriter, r *http.Request) {
@@ -291,30 +310,34 @@ func (s *server) item(w http.ResponseWriter, r *http.Request) {
 	}
 	in = insights.Advise(in, insights.Facts{Commodity: facts.Commodity, VendorSell: facts.VendorSell}, depositRate)
 
-	d, err := s.demandFor(realm, itemID, pts)
+	recentPts, flows, err := s.recent(realm, itemID, pts)
 	if err != nil {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	d := insights.ComputeDemand(recentPts, flows)
 	in.Demand = &d
-	writeJSON(w, in)
+	writeJSON(w, insightsResponse{Insights: in, Technical: technical.Analyse(recentPts, flows)})
 }
 
-// demandFor reads an item's demand from the last demandDays only, so it reflects how the item sells now.
-// pts are the item's snapshots, oldest first.
-func (s *server) demandFor(realm, itemID int, pts []store.Point) (insights.Demand, error) {
-	recent := time.Now().Add(-demandDays * 24 * time.Hour)
+// insightsResponse is an item's insights plus the technical analysis of its price and volume.
+type insightsResponse struct {
+	insights.Insights
+	Technical technical.Analysis `json:"technical"`
+}
+
+// recent reads an item's snapshots (pts, oldest first) and sales from the last demandDays only, so demand and
+// technical analysis reflect how the item trades now.
+func (s *server) recent(realm, itemID int, pts []store.Point) ([]store.Point, []store.FlowPoint, error) {
+	since := time.Now().Add(-demandDays * 24 * time.Hour)
 	var recentPts []store.Point
 	for _, p := range pts {
-		if !p.Time.Before(recent) {
+		if !p.Time.Before(since) {
 			recentPts = append(recentPts, p)
 		}
 	}
-	flows, err := s.st.FlowHistory(realm, itemID, recent)
-	if err != nil {
-		return insights.Demand{}, err
-	}
-	return insights.ComputeDemand(recentPts, flows), nil
+	flows, err := s.st.FlowHistory(realm, itemID, since)
+	return recentPts, flows, err
 }
 
 // demandDays is how many days of sales volume the demand reading covers.
@@ -393,9 +416,12 @@ type planPick struct {
 	RiskPct    float64 `json:"riskPct"`    // 0 to 100
 	DaysToSell float64 `json:"daysToSell"` // how long the market takes to absorb the units
 	SoldPerDay float64 `json:"soldPerDay"` // units the market takes a day (the cautious estimate)
+	// Technical is the RSI and volume reading behind the buy signal; only in the pro mode.
+	Technical *technical.Analysis `json:"technical,omitempty"`
 }
 
 type planResponse struct {
+	Mode       string     `json:"mode"` // standard or pro
 	Budget     int64      `json:"budget"`
 	Spent      int64      `json:"spent"`
 	Unspent    int64      `json:"unspent"`
@@ -411,13 +437,18 @@ type planResponse struct {
 // what to expect from selling them after the auction house cut, and how risky each one is. An item only shows up
 // while it is on sale cheaply (its lowest tier costs less than its usual asking price after the cut), and it is
 // expected to sell at the price units really left the market at, never above the usual asking price: what
-// sellers ask is not what buyers pay.
+// sellers ask is not what buyers pay. With mode=pro an item must also have a technical buy signal (RSI oversold
+// with the volume above average, see the technical package); the standard mode ignores technical analysis.
 func (s *server) plan(w http.ResponseWriter, r *http.Request) {
 	realm, ok := s.realmParam(w, r)
 	if !ok {
 		return
 	}
 	lang, ok := langParam(w, r)
+	if !ok {
+		return
+	}
+	mode, ok := modeParam(w, r)
 	if !ok {
 		return
 	}
@@ -447,6 +478,7 @@ func (s *server) plan(w http.ResponseWriter, r *http.Request) {
 	since := time.Now().Add(-time.Duration(s.maxDays) * 24 * time.Hour)
 	var candidates []invest.Candidate
 	byID := map[int]store.Opportunity{}
+	analyses := map[int]technical.Analysis{}
 	for _, o := range found {
 		pts, err := s.st.History(realm, o.ItemID, since)
 		if err != nil {
@@ -457,10 +489,18 @@ func (s *server) plan(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			continue
 		}
-		d, err := s.demandFor(realm, o.ItemID, pts)
+		recentPts, flows, err := s.recent(realm, o.ItemID, pts)
 		if err != nil {
 			http.Error(w, "internal error", http.StatusInternalServerError)
 			return
+		}
+		d := insights.ComputeDemand(recentPts, flows)
+		if mode == modePro {
+			ta := technical.Analyse(recentPts, flows)
+			if ta.Signal != technical.Buy {
+				continue
+			}
+			analyses[o.ItemID] = ta
 		}
 		salePrice, sold, err := s.st.SalePrice(realm, o.ItemID, time.Now().Add(-demandDays*24*time.Hour))
 		if err != nil {
@@ -480,7 +520,7 @@ func (s *server) plan(w http.ResponseWriter, r *http.Request) {
 	}
 	plan := invest.Make(budget, cut, candidates)
 	out := planResponse{
-		Budget: plan.Budget, Spent: plan.Spent, Unspent: plan.Budget - plan.Spent, Revenue: plan.Revenue,
+		Mode: mode, Budget: plan.Budget, Spent: plan.Spent, Unspent: plan.Budget - plan.Spent, Revenue: plan.Revenue,
 		Profit: plan.Profit, ReturnPct: plan.ReturnPct, CutPercent: cut, Picks: []planPick{},
 	}
 	for _, p := range plan.Picks {
@@ -489,6 +529,9 @@ func (s *server) plan(w http.ResponseWriter, r *http.Request) {
 			ID: p.ItemID, Name: o.Name, Icon: o.Icon, Units: p.Units, Buy: p.Buy, Sell: p.Sell, Net: p.Net,
 			Cost: p.Cost, Profit: p.Profit, ReturnPct: p.ReturnPct, RiskPct: p.RiskPct, DaysToSell: p.DaysToSell, SoldPerDay: p.SoldPerDay,
 		})
+		if ta, ok := analyses[p.ItemID]; ok {
+			out.Picks[len(out.Picks)-1].Technical = &ta
+		}
 	}
 	writeJSON(w, out)
 }

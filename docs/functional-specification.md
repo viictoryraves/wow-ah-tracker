@@ -162,6 +162,16 @@ Blizzard publishes no sales and no buyers, so these are **estimates** from listi
 | FR-9.9 | **Only items in high demand are planned**, and high demand means **more than 10,000 units sold a day** (not exactly 10,000), by the cautious count that leaves out listings that may have expired (the figure shown as units sold a day). By that count about 1.5% of the items qualify (110 of 7,210 in the Alliance PvP market at the time of writing), mostly cheap ammunition, fish and other trade goods. The shortlist the planner studies is limited to those items, so slower ones cannot crowd them out. | ✅ |
 | FR-9.10 | **Items sold in several variants are left out.** One item id can be many products (random suffixes, quality versions; about half of the regular items, holding 42% of their listings): the lowest price and the typical price then belong to different products, which looks like a huge flip and is not one. Commodities are always one product. | ✅ |
 
+### 3.10 Pro mode: technical analysis
+
+| ID | Requirement | Status |
+|---|---|---|
+| FR-10.1 | The **RSI** (relative strength index, Wilder's, 14 hourly snapshots) of an item's median price is read from its last 7 days, from 0 (the price only fell) to 100 (it only rose). At or below **30** the item is **oversold**, at or above **70 overbought**, otherwise neutral. It needs 28 snapshots (about a day) to settle. | ✅ |
+| FR-10.2 | The **volume indicator** is the ratio of the units sold per hour in the last 24 hours to the units sold per hour in the days before (the cautious count, which leaves out listings that may have expired; snapshot gaps are accounted for in the hours). 1 is the average, 2 is double. It needs 12 hours of measured sales in the last day and 24 hours before it. The volume **confirms** a move when the ratio is 1 or more. | ✅ |
+| FR-10.3 | The **signal** is **buy** when the item is oversold and the volume confirms it, **sell** when it is overbought and the volume confirms it, **hold** otherwise (an extreme on thin trading is not acted on), and **unknown** when either indicator cannot be computed yet. | ✅ |
+| FR-10.4 | An item's insights always carry its technical reading (RSI, zone, volume ratio, whether it confirms, signal); the interface shows it in pro mode. | ✅ |
+| FR-10.5 | The investment plan in **pro mode** keeps only the items that pass every rule of FR-9 **and** have a buy signal, and gives each pick the reading behind it. The standard plan ignores technical analysis. An unknown mode is rejected. | ✅ |
+
 ## 4. Non-functional requirements
 
 | ID | Requirement | Status |
@@ -198,6 +208,7 @@ Blizzard publishes no sales and no buyers, so these are **estimates** from listi
 | House rules | FR-6.* | `rates` | `rates_test.go` |
 | Notifications | FR-7.4–7.6 | `notify` | `notify_test.go` |
 | Investment planner | FR-9.* | `invest`, `api` (`/api/plan`), `poller` (cheap tier, flow value), `InvestmentPlanner.tsx` | `invest_test.go`, `api_test.go`, `reduce_test.go`, `flow_test.go`, `InvestmentPlanner.test.tsx` |
+| Pro mode | FR-10.* | `technical`, `api` (`/api/items/{id}/insights`, `/api/plan?mode=pro`) | `technical_test.go`, `api_test.go` |
 | Operations | FR-8.* | `scripts/`, `cmd/server` | manual (see README) |
 
 ## Revision history
@@ -206,3 +217,4 @@ Blizzard publishes no sales and no buyers, so these are **estimates** from listi
 |---|---|
 | 2026-11-21 | First version, describing everything implemented to date: collection on Blizzard's schedule, history, search and categories, insights, sales volume, live house rates, notifications and the last-update label with automatic refresh. |
 | 2026-11-21 | Added the investment planner (FR-9.*): budget in, up to ten items to buy with units, buy and sell prices after the cut, profit, return and risk. |
+| 2026-11-28 | Added technical analysis (FR-10.*): RSI and volume signals (buy, sell, hold) in the insights and in the plan's pro mode. |

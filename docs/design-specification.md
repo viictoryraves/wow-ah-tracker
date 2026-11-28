@@ -173,10 +173,10 @@ Every item endpoint takes `realm` = a **market (house) id**. Without it, the fir
 |---|---|
 | `GET /api/realms` | rulesets with only their houses that have data: `[{id, name, houses:[{id, faction}]}]` |
 | `GET /api/items?q=&realm=&category=&sort=&dir=&lang=` | up to 20 items by name; with only `category`, up to 50 most listed; 400 if neither. `sort=price` orders by the lowest buyout, highest first; `sort=sold-low` / `sort=sold-high` by the units sold (`flows.sold_low` / `sold_high`) in the last 7 days; highest first unless `dir=asc` (`dir=desc` is the default, anything else a 400); ties by name; any other `sort` is a 400. By price, items on sale in the latest snapshot always come before ones last seen earlier, in either direction. Every item carries `soldLow`/`soldHigh`, the sums of `flows` over that window. `lang=es` returns the Spanish name (English where there is none) and a typed name matches either language; `lang` other than `en`/`es` is a 400 |
-| `GET /api/plan?realm=&budget=&lang=` | the investment plan for `budget` copper (1 to 2147483647, else 400): `{budget, spent, unspent, revenue, profit, returnPct, cutPercent, picks:[{id,name,icon,units,buy,sell,net,cost,profit,returnPct,riskPct,daysToSell,soldPerDay}]}`; `picks` is `[]` when nothing qualifies |
+| `GET /api/plan?realm=&budget=&lang=&mode=` | the investment plan for `budget` copper (1 to 2147483647, else 400); `mode=pro` keeps only items with a technical buy signal and adds `technical` to each pick, `mode=standard` (default) does not, anything else is 400: `{mode, budget, spent, unspent, revenue, profit, returnPct, cutPercent, picks:[{id,name,icon,units,buy,sell,net,cost,profit,returnPct,riskPct,daysToSell,soldPerDay}]}`; `picks` is `[]` when nothing qualifies |
 | `GET /api/categories?realm=&lang=` | categories sold in the market, by name: `[{id, name, soldLow, soldHigh}]`, the units sold in each over the last 7 days; `lang=es` names them in Spanish (one entry per category even while only some items have a Spanish name) |
 | `GET /api/items/{id}/history?realm=&days=` | snapshots (default 7 days, capped at retention) |
-| `GET /api/items/{id}/insights?realm=` | insights, advice and the 7-day demand reading; 404 without prices |
+| `GET /api/items/{id}/insights?realm=` | insights, advice, the 7-day demand reading and `technical` (`{rsi, rsiZone, volumeRatio, volumeConfirms, signal}`); 404 without prices |
 | `GET /api/items/{id}/flow?realm=&days=` | the stored sales-volume rows |
 | `GET /api/status?realm=` | `{updatedAt}`, the market's newest snapshot (null if none) |
 
@@ -214,6 +214,30 @@ value left out) and calls the pure `invest.Make(budget, cut, candidates)`:
   / buy, remaining / buy)`, at least one when the budget covers it; at most ten picks.
 - The constants are product assumptions, in one place (`invest.go`), and the figures are estimates: the tier is a
   summary of the price ladder, and half the stock is assumed to sit ahead of a new listing.
+
+### 5.5c `technical`: RSI and volume signals (FR-10.*)
+
+A pure package over `[]store.Point` and `[]store.FlowPoint` (the item's last 7 days, read once by `server.recent` and
+shared with the demand reading). `Analyse(points, flows)` returns `Analysis{RSI, Zone, VolumeRatio, VolumeConfirms,
+Signal}`:
+
+- **RSI:** Wilder's, period `RSIPeriod` (14) on the hourly **median** price (the series the market value uses; the
+  lowest price is one listing). Seed: the plain average of the first 14 gains and losses; then
+  `avg = (previous x 13 + change) / 14`. 100 when nothing fell, 0 when nothing rose, 50 when flat. At least
+  `MinPoints` (28) snapshots, else nil. Zones: `<= OversoldAt` (30), `>= OverboughtAt` (70). Checked against the
+  textbook example (70.46, 66.25 ... 37.79) and, on live data, against an independent calculation to three decimals.
+- **Volume ratio:** `ComputeDemand(...).PerDayLow` of the last `VolumeWindow` (24 h, anchored on the snapshot at the
+  cutoff so its first hour counts) over the same measure of the snapshots before it, both counting only the flows
+  between their own first and last snapshot and the hours within `maxObservedGap`. Needs `MinRecentHours` (12) and
+  `MinBaselineHours` (24) measured and a non-zero baseline, else nil. `VolumeConfirms = ratio >= 1`.
+- **Signal:** buy = oversold and confirmed; sell = overbought and confirmed; hold otherwise; unknown if the RSI or the
+  ratio is nil.
+
+`/api/items/{id}/insights` wraps `insights.Insights` with `Technical` (always); `/api/plan?mode=pro` runs `Analyse` for
+every shortlisted candidate and drops those that are not a buy before `invest.Make`, so `invest` knows nothing about it.
+With the classic thresholds signals are rare on stable, cheap goods: when this was built, of the 114 items selling
+more than 10,000 a day, 2 were oversold and none overbought, and the pro plan held 0 picks in two markets and 1 in
+the third.
 
 ### 5.6 `notify` (FR-7.4–7.6)
 
@@ -349,3 +373,4 @@ never through a shell.
 | Date | Change |
 |---|---|
 | 2026-11-21 | First version, describing the system as built: Forever-only collection on Blizzard's schedule, SQLite model, insights, sales estimate, live fee rates, notifications, category browsing and the last-update refresh. |
+| 2026-11-28 | Added the `technical` package (RSI and volume signals), `technical` in the insights and `mode=pro` in the plan. |

@@ -722,6 +722,62 @@ func TestAnUnknownDirectionIsRejected(t *testing.T) {
 	}
 }
 
+// technicalBody is the part of the insights response that the technical analysis fills in.
+type technicalBody struct {
+	Technical struct {
+		RSI            *float64 `json:"rsi"`
+		Zone           string   `json:"rsiZone"`
+		VolumeRatio    *float64 `json:"volumeRatio"`
+		VolumeConfirms bool     `json:"volumeConfirms"`
+		Signal         string   `json:"signal"`
+	} `json:"technical"`
+}
+
+// fallingMarket has item 7 in house 110 with the given number of hourly snapshots whose median price drops every
+// hour, selling 500 units an hour (high demand) and 1,500 an hour in the last day.
+func fallingMarket(t *testing.T, hours int) (http.Handler, *store.Store) {
+	t.Helper()
+	h, st := setup(t)
+	st.SaveItem(7, "Linen Cloth", "", 13)
+	now := time.Now().Truncate(time.Second)
+	for i := hours - 1; i >= 0; i-- {
+		ts := now.Add(-time.Duration(i) * time.Hour)
+		median := int64(4000 - 10*(hours-1-i))
+		save(t, st, 110, ts, poller.ItemStats{ItemID: 7, Min: 1000, Median: median, Avg: median, Quantity: 500, CheapQty: 100, CheapAvg: 1010, Variants: 1})
+		sold := 500
+		if i < 24 {
+			sold = 1500
+		}
+		st.SaveFlows(110, ts, []poller.ItemFlow{{ItemID: 7, SoldLow: sold, SoldHigh: sold, Sales: 3, SoldValueLow: int64(sold) * 3000}})
+	}
+	return h, st
+}
+
+func TestInsightsIncludeTheTechnicalAnalysis(t *testing.T) {
+	h, _ := fallingMarket(t, 96)
+	var got technicalBody
+	rec := get(t, h, "/api/items/7/insights?realm=110")
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &got) != nil {
+		t.Fatalf("code %d body %s", rec.Code, rec.Body)
+	}
+	ta := got.Technical
+	if ta.RSI == nil || *ta.RSI > 1 || ta.Zone != "oversold" || ta.VolumeRatio == nil || *ta.VolumeRatio < 2 || !ta.VolumeConfirms || ta.Signal != "buy" {
+		t.Errorf("technical = %+v, want an oversold price (RSI near 0) with volume about 3x, so a buy", ta)
+	}
+}
+
+func TestTheTechnicalAnalysisSaysWhenThereIsTooLittleHistory(t *testing.T) {
+	h, _ := fallingMarket(t, 10)
+	var got technicalBody
+	rec := get(t, h, "/api/items/7/insights?realm=110")
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &got) != nil {
+		t.Fatalf("code %d body %s", rec.Code, rec.Body)
+	}
+	if ta := got.Technical; ta.Signal != "unknown" || ta.RSI != nil || ta.VolumeRatio != nil || ta.Zone != "unknown" {
+		t.Errorf("technical = %+v, want unknown with no RSI after 10 hours", ta)
+	}
+}
+
 // --- the investment plan ---
 
 // flipMarket has item 7 on sale in house 110 at a lowest price far below its usual one, with a deep cheap tier and
@@ -1010,5 +1066,69 @@ func TestThePlanLeavesOutGearThatComesInManyVariants(t *testing.T) {
 	json.Unmarshal(get(t, h, "/api/plan?realm=110&budget=10000000").Body.Bytes(), &got)
 	if len(got.Picks) != 0 {
 		t.Errorf("picks = %+v, want none: the item is sold in 20 variants", got.Picks)
+	}
+}
+
+// proPlan is the part of the plan response that the pro mode adds.
+type proPlan struct {
+	Mode  string `json:"mode"`
+	Picks []struct {
+		ID        int `json:"id"`
+		Technical *struct {
+			RSI         *float64 `json:"rsi"`
+			Zone        string   `json:"rsiZone"`
+			VolumeRatio *float64 `json:"volumeRatio"`
+			Signal      string   `json:"signal"`
+		} `json:"technical"`
+	} `json:"picks"`
+}
+
+func planOf(t *testing.T, h http.Handler, query string) proPlan {
+	t.Helper()
+	var got proPlan
+	rec := get(t, h, "/api/plan?realm=110&budget=10000000"+query)
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &got) != nil {
+		t.Fatalf("%s: code %d body %s", query, rec.Code, rec.Body)
+	}
+	return got
+}
+
+func TestProModeKeepsTheItemsWithABuySignalAndSaysWhy(t *testing.T) {
+	h, _ := fallingMarket(t, 96) // a flip that has also fallen for 96 hours on rising volume
+	got := planOf(t, h, "&mode=pro")
+	if got.Mode != "pro" || len(got.Picks) != 1 || got.Picks[0].ID != 7 {
+		t.Fatalf("plan = %+v, want the one item with a buy signal", got)
+	}
+	ta := got.Picks[0].Technical
+	if ta == nil || ta.Signal != "buy" || ta.RSI == nil || *ta.RSI > 30 || ta.VolumeRatio == nil || *ta.VolumeRatio < 1 || ta.Zone != "oversold" {
+		t.Errorf("technical = %+v, want the reading that made it a buy", ta)
+	}
+}
+
+func TestProModeLeavesOutItemsWithoutABuySignal(t *testing.T) {
+	h, _ := flipMarket(t) // a good flip on brisk sales, but its price is flat: RSI 50
+	if got := planOf(t, h, ""); len(got.Picks) != 1 {
+		t.Fatalf("standard plan = %+v, want the flip", got)
+	}
+	if got := planOf(t, h, "&mode=pro"); len(got.Picks) != 0 {
+		t.Errorf("pro plan = %+v, want nothing: no buy signal", got.Picks)
+	}
+}
+
+func TestTheStandardPlanCarriesNoTechnicalAnalysis(t *testing.T) {
+	h, _ := fallingMarket(t, 96)
+	rec := get(t, h, "/api/plan?realm=110&budget=10000000")
+	if strings.Contains(rec.Body.String(), `"technical"`) {
+		t.Errorf("standard plan mentions technical analysis: %s", rec.Body)
+	}
+	if got := planOf(t, h, "&mode=standard"); got.Mode != "standard" || len(got.Picks) != 1 {
+		t.Errorf("explicit standard mode: %+v", got)
+	}
+}
+
+func TestAnUnknownPlanModeIsRejected(t *testing.T) {
+	h, _ := flipMarket(t)
+	if rec := get(t, h, "/api/plan?realm=110&budget=1000&mode=expert"); rec.Code != http.StatusBadRequest {
+		t.Errorf("code = %d, want 400", rec.Code)
 	}
 }
